@@ -70,7 +70,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
         return;
       }
       if (isLogin) {
-        router.push(data.redirect || "/");
+        // Return to the page the user was sent here from (?next=), if it's a safe
+        // same-origin path; otherwise fall back to the role's home. Middleware
+        // re-checks role access on arrival, so this can't escalate privileges.
+        const next = new URLSearchParams(window.location.search).get("next");
+        const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+        router.push(safeNext || data.redirect || "/");
         return;
       }
       setServerMsg(data.message);

@@ -3,9 +3,10 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/jwt";
 
 const ADMIN_ROLES = ["super_admin", "admin", "counselor", "finance"];
 
-// Auth enforcement is OFF by default so the seed-data demo stays open.
-// Set ENFORCE_AUTH=true (with MONGODB_URL + real users) to protect portals.
-const ENFORCED = process.env.ENFORCE_AUTH === "true";
+// SECURE BY DEFAULT: /admin, /faculty and /student require a valid session
+// UNLESS ENFORCE_AUTH is explicitly "false" (the open seed-data demo). This means
+// a production deploy that forgets the flag is still locked, never exposed.
+const ENFORCED = process.env.ENFORCE_AUTH !== "false";
 
 export async function middleware(req: NextRequest) {
   if (!ENFORCED) return NextResponse.next();

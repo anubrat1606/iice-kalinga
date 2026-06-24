@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireRole, UnauthorizedError } from "@/lib/auth/rbac";
 import type { SessionPayload } from "@/lib/auth/jwt";
 
-// When auth isn't enforced (demo), admin APIs are open — consistent with the
-// middleware. A synthetic actor is used for audit unless a real session exists.
+// Secure by default (matches middleware): admin APIs require a real session
+// unless ENFORCE_AUTH is explicitly "false" (open demo). The synthetic actor is
+// only used in that opt-in demo mode for audit attribution.
 const DEMO_ACTOR: SessionPayload = {
   sub: "demo",
   email: "admin@iice.dev",
@@ -21,7 +22,7 @@ const DEMO_ACTOR: SessionPayload = {
 export async function guard(
   roles: readonly string[],
 ): Promise<{ user: SessionPayload; response: null } | { user: null; response: NextResponse }> {
-  if (process.env.ENFORCE_AUTH !== "true") {
+  if (process.env.ENFORCE_AUTH === "false") {
     const user = await getCurrentUser();
     return { user: user ?? DEMO_ACTOR, response: null };
   }

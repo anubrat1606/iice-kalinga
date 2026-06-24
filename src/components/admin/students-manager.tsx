@@ -1,0 +1,795 @@
+"use client";
+
+import * as React from "react";
+import { useQueryParamInit } from "@/lib/use-query-param";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  FileSpreadsheet,
+  GraduationCap,
+  MoreHorizontal,
+  RotateCcw,
+  Search,
+  Trash2,
+  Upload,
+  UploadCloud,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  students as seed,
+  studentStatusMeta,
+  type StudentRecord,
+  type StudentStatus,
+} from "@/data/admin-students";
+import { courses } from "@/data/courses";
+import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent } from "@/lib/api/students";
+import { isEmail } from "@/lib/validation";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatINR, initials, cn } from "@/lib/utils";
+
+export function StudentsManager() {
+  const [data, setData] = React.useState<StudentRecord[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [query, setQuery] = React.useState("");
+  useQueryParamInit(setQuery);
+  const [filter, setFilter] = React.useState<StudentStatus | "all">("all");
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = React.useState(false);
+  const [addOpen, setAddOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchStudents()
+      .then((rows) => {
+        if (active) {
+          setData(rows);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setData(seed);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return data.filter((s) => {
+      const mStatus = filter === "all" || s.status === filter;
+      const mQuery =
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        s.course.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(q);
+      return mStatus && mQuery;
+    });
+  }, [data, query, filter]);
+
+  const stats = React.useMemo(() => {
+    const active = data.filter((s) => s.status === "active").length;
+    const collected = data.reduce((s, r) => s + r.feesPaid, 0);
+    const billed = data.reduce((s, r) => s + r.feesTotal, 0);
+    return [
+      { label: "Total students", value: String(data.length), tone: "text-foreground" },
+      { label: "Active", value: String(active), tone: "text-success" },
+      { label: "Suspended", value: String(data.length - active), tone: "text-destructive" },
+      { label: "Fees collected", value: `${billed ? Math.round((collected / billed) * 100) : 0}%`, tone: "text-primary" },
+    ];
+  }, [data]);
+
+  const allSelected = filtered.length > 0 && filtered.every((s) => selected.has(s.id));
+  const someSelected = filtered.some((s) => selected.has(s.id));
+
+  const toggleAll = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allSelected) filtered.forEach((s) => next.delete(s.id));
+      else filtered.forEach((s) => next.add(s.id));
+      return next;
+    });
+  };
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const setStatusFor = (ids: string[], status: StudentStatus) => {
+    setData((prev) => prev.map((s) => (ids.includes(s.id) ? { ...s, status } : s)));
+    ids.forEach((id) => void setStudentStatus(id, status));
+  };
+  const removeStudents = (ids: string[]) => {
+    setData((prev) => prev.filter((s) => !ids.includes(s.id)));
+    setSelected(new Set());
+    ids.forEach((id) => void deleteStudent(id));
+  };
+
+  const bulk = Array.from(selected);
+  const openDetail = (id: string) => {
+    setDetailId(id);
+    setDetailOpen(true);
+  };
+  const detail = data.find((s) => s.id === detailId) ?? null;
+
+  const addStudent = (s: StudentRecord) => {
+    setData((prev) => [s, ...prev]);
+    setAddOpen(false);
+    void createStudent(s);
+  };
+
+  const importStudents = (rows: StudentRecord[]) => {
+    setData((prev) => [...rows, ...prev]);
+    setImportOpen(false);
+    void bulkCreateStudents(rows);
+  };
+
+  const filters: Array<{ key: StudentStatus | "all"; label: string }> = [
+    { key: "all", label: "All" },
+    { key: "active", label: "Active" },
+    { key: "suspended", label: "Suspended" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="card-surface p-4">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className={cn("mt-1 font-display text-xl font-bold tabular-nums", s.tone)}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-xs">
+          <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search students…"
+            className="pl-10"
+            aria-label="Search students"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {filters.map((f) => {
+              const active = filter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilter(f.key)}
+                  className={cn(
+                    "relative shrink-0 rounded-full px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    active ? "text-white" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="student-filter"
+                      className="absolute inset-0 -z-10 rounded-full bg-gradient-brand"
+                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+          <Button variant="outline" className="shrink-0" onClick={() => setImportOpen(true)}>
+            <Upload className="size-4" /> Import
+          </Button>
+          <Button variant="gradient" className="shrink-0" onClick={() => setAddOpen(true)}>
+            <UserPlus className="size-4" /> Add student
+          </Button>
+        </div>
+      </div>
+
+      {/* Bulk bar */}
+      <AnimatePresence>
+        {bulk.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5"
+          >
+            <span className="text-sm font-medium">{bulk.length} selected</span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setStatusFor(bulk, "suspended")}>
+                <Ban className="size-4" /> Suspend
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setStatusFor(bulk, "active")}>
+                <RotateCcw className="size-4" /> Restore
+              </Button>
+              <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => removeStudents(bulk)}>
+                <Trash2 className="size-4" /> Delete
+              </Button>
+              <button
+                onClick={() => setSelected(new Set())}
+                aria-label="Clear selection"
+                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Table */}
+      <div className="card-surface overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="w-10 px-4 py-3">
+                  <Checkbox checked={allSelected} indeterminate={!allSelected && someSelected} onCheckedChange={toggleAll} aria-label="Select all" />
+                </th>
+                <th className="px-4 py-3 font-medium">Student</th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">Course</th>
+                <th className="hidden px-4 py-3 font-medium xl:table-cell">Batch</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Attendance</th>
+                <th className="hidden px-4 py-3 text-right font-medium sm:table-cell">Fees</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="w-10 px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {loading
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`sk-${i}`}>
+                      <td className="px-4 py-3"><Skeleton className="size-[1.15rem] rounded-md" /></td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="size-9 rounded-full" />
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-3.5 w-28" />
+                            <Skeleton className="h-2.5 w-20" />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 lg:table-cell"><Skeleton className="h-3 w-36" /></td>
+                      <td className="hidden px-4 py-3 xl:table-cell"><Skeleton className="h-3 w-24" /></td>
+                      <td className="hidden px-4 py-3 md:table-cell"><Skeleton className="h-3 w-10" /></td>
+                      <td className="hidden px-4 py-3 text-right sm:table-cell"><Skeleton className="ml-auto h-3 w-10" /></td>
+                      <td className="px-4 py-3"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                      <td className="px-4 py-3" />
+                    </tr>
+                  ))
+                : filtered.map((s) => {
+                const meta = studentStatusMeta[s.status];
+                const isSel = selected.has(s.id);
+                return (
+                  <tr key={s.id} className={cn("transition-colors hover:bg-accent/40", isSel && "bg-primary/5")}>
+                    <td className="px-4 py-3">
+                      <Checkbox checked={isSel} onCheckedChange={() => toggleOne(s.id)} aria-label={`Select ${s.name}`} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <button onClick={() => openDetail(s.id)} className="flex items-center gap-3 text-left cursor-pointer">
+                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-xs font-semibold text-white">
+                          {initials(s.name)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium transition-colors hover:text-primary">{s.name}</span>
+                          <span className="block truncate font-mono text-xs text-muted-foreground">{s.id}</span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{s.course}</td>
+                    <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground xl:table-cell">{s.batch}</td>
+                    <td className="hidden px-4 py-3 md:table-cell">
+                      <span className={cn("font-medium tabular-nums", s.attendance >= 75 ? "text-foreground" : "text-destructive")}>
+                        {s.attendance}%
+                      </span>
+                    </td>
+                    <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
+                      <span className={s.feesPaid >= s.feesTotal ? "text-success" : "text-muted-foreground"}>
+                        {Math.round((s.feesPaid / s.feesTotal) * 100) || 0}%
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", meta.badge)}>
+                        <span className={cn("size-1.5 rounded-full", meta.dot)} />
+                        {meta.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button aria-label={`Actions for ${s.name}`} className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent cursor-pointer">
+                            <MoreHorizontal className="size-4" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openDetail(s.id)}>View profile</DropdownMenuItem>
+                          {s.status === "active" ? (
+                            <DropdownMenuItem onClick={() => setStatusFor([s.id], "suspended")}>
+                              <Ban /> Suspend
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem onClick={() => setStatusFor([s.id], "active")}>
+                              <RotateCcw /> Restore
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem destructive onClick={() => removeStudents([s.id])}>
+                            <Trash2 /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!loading && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <GraduationCap className="size-9 text-muted-foreground/40" />
+            <p className="mt-3 font-medium">No students found</p>
+            <p className="mt-1 text-sm text-muted-foreground">Adjust your search or filters.</p>
+          </div>
+        )}
+      </div>
+
+      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} />
+      <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} />
+      <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} />
+    </div>
+  );
+}
+
+function StudentDetail({
+  student,
+  open,
+  onOpenChange,
+  onStatus,
+}: {
+  student: StudentRecord | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onStatus: (id: string, s: StudentStatus) => void;
+}) {
+  if (!student) return null;
+  const meta = studentStatusMeta[student.status];
+  const due = student.feesTotal - student.feesPaid;
+
+  const overview = [
+    { label: "Email", value: student.email },
+    { label: "Phone", value: student.phone },
+    { label: "City", value: student.city },
+    { label: "Batch", value: student.batch },
+    { label: "Joined", value: student.joined },
+    { label: "Attendance", value: `${student.attendance}%` },
+  ];
+
+  const payments = [
+    { label: "Installment 1", amount: Math.round(student.feesTotal * 0.33), status: student.feesPaid > 0 ? "paid" : "due" },
+    { label: "Installment 2", amount: Math.round(student.feesTotal * 0.33), status: student.feesPaid > student.feesTotal * 0.5 ? "paid" : "due" },
+    { label: "Installment 3", amount: student.feesTotal - 2 * Math.round(student.feesTotal * 0.33), status: student.feesPaid >= student.feesTotal ? "paid" : "due" },
+  ];
+
+  const exams = [
+    { title: "Module 2 Assessment", score: "88/100", grade: "A", status: "Passed" },
+    { title: "Module 4 Assessment", score: "—", grade: "—", status: "Upcoming" },
+  ];
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="space-y-0">
+          <div className="flex items-start gap-3.5 pr-8">
+            <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-brand text-sm font-semibold text-white">
+              {initials(student.name)}
+            </span>
+            <div className="min-w-0">
+              <SheetTitle className="truncate">{student.name}</SheetTitle>
+              <p className="truncate text-sm text-muted-foreground">{student.email}</p>
+              <div className="mt-2 flex items-center gap-2">
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium", meta.badge)}>
+                  <span className={cn("size-1.5 rounded-full", meta.dot)} />
+                  {meta.label}
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">{student.id}</span>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4">
+            {student.status === "active" ? (
+              <Button variant="outline" size="sm" className="w-full text-destructive hover:text-destructive" onClick={() => onStatus(student.id, "suspended")}>
+                <Ban className="size-4" /> Suspend student
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" className="w-full text-success hover:text-success" onClick={() => onStatus(student.id, "active")}>
+                <RotateCcw className="size-4" /> Restore student
+              </Button>
+            )}
+          </div>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto p-6">
+          <Tabs defaultValue="overview">
+            <TabsList className="w-full">
+              <TabsTrigger value="overview" className="flex-1">Overview</TabsTrigger>
+              <TabsTrigger value="courses" className="flex-1">Courses</TabsTrigger>
+              <TabsTrigger value="payments" className="flex-1">Payments</TabsTrigger>
+              <TabsTrigger value="exams" className="flex-1">Exams</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="overview">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/50 p-4">
+                {overview.map((o) => (
+                  <div key={o.label}>
+                    <p className="text-xs text-muted-foreground">{o.label}</p>
+                    <p className="mt-0.5 truncate text-sm font-medium">{o.value}</p>
+                  </div>
+                ))}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="courses">
+              <ul className="space-y-2.5">
+                {student.courses.map((c, i) => (
+                  <li key={c} className="flex items-center gap-3 rounded-xl border border-border bg-background/50 p-3.5">
+                    <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <GraduationCap className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{c}</p>
+                      <p className="text-xs text-muted-foreground">{i === 0 ? "Primary enrolment" : "Additional"}</p>
+                    </div>
+                    <span className="text-xs font-medium tabular-nums text-muted-foreground">{[82, 46][i] ?? 30}%</span>
+                  </li>
+                ))}
+              </ul>
+            </TabsContent>
+
+            <TabsContent value="payments">
+              <div className="rounded-xl border border-border bg-background/50 p-4">
+                <div className="flex items-center justify-between border-b border-border pb-3">
+                  <span className="text-sm text-muted-foreground">Fees collected</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatINR(student.feesPaid)} <span className="text-muted-foreground">/ {formatINR(student.feesTotal)}</span>
+                  </span>
+                </div>
+                <ul className="mt-3 space-y-2.5">
+                  {payments.map((p) => (
+                    <li key={p.label} className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">{p.label}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="tabular-nums">{formatINR(p.amount)}</span>
+                        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", p.status === "paid" ? "bg-success/12 text-success" : "bg-warning/15 text-warning")}>
+                          {p.status === "paid" ? "Paid" : "Due"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {due > 0 && <p className="mt-3 text-xs text-warning">Outstanding balance: {formatINR(due)}</p>}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="exams">
+              <ul className="space-y-2.5">
+                {exams.map((e) => (
+                  <li key={e.title} className="flex items-center justify-between rounded-xl border border-border bg-background/50 p-3.5">
+                    <div>
+                      <p className="text-sm font-medium">{e.title}</p>
+                      <p className="text-xs text-muted-foreground">Score {e.score} · Grade {e.grade}</p>
+                    </div>
+                    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", e.status === "Passed" ? "bg-success/12 text-success" : "bg-muted text-muted-foreground")}>
+                      {e.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function AddStudentDialog({
+  open,
+  onOpenChange,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onAdd: (s: StudentRecord) => void;
+}) {
+  const [form, setForm] = React.useState({ name: "", email: "", phone: "", city: "", course: courses[0].title });
+  const [error, setError] = React.useState("");
+
+  React.useEffect(() => {
+    if (open) {
+      setForm({ name: "", email: "", phone: "", city: "", course: courses[0].title });
+      setError("");
+    }
+  }, [open]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim()) {
+      setError("Name and email are required.");
+      return;
+    }
+    const courseMeta = courses.find((c) => c.title === form.course);
+    onAdd({
+      id: `STU-${Math.floor(1000 + Math.random() * 8999)}`,
+      name: form.name.trim(),
+      email: form.email.trim(),
+      phone: form.phone.trim() || "—",
+      city: form.city.trim() || "—",
+      course: form.course,
+      batch: "Unassigned",
+      status: "active",
+      joined: "Today",
+      feesTotal: courseMeta?.fees ?? 50000,
+      feesPaid: 0,
+      attendance: 100,
+      courses: [form.course],
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add a student</DialogTitle>
+          <DialogDescription>Enrol a new student. They'll be added as active immediately.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="sname">Full name</Label>
+              <Input id="sname" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ananya Mishra" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="semail">Email</Label>
+              <Input id="semail" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@email.com" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sphone">Phone</Label>
+              <Input id="sphone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="10-digit number" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="scity">City</Label>
+              <Input id="scity" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Bhubaneswar" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="scourse">Course</Label>
+            <select
+              id="scourse"
+              value={form.course}
+              onChange={(e) => setForm({ ...form, course: e.target.value })}
+              className="h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3.5 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+            >
+              {courses.map((c) => (
+                <option key={c.slug} value={c.title}>{c.title}</option>
+              ))}
+            </select>
+          </div>
+          {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" variant="gradient">
+              <CheckCircle2 className="size-4" /> Add student
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface ParsedRow {
+  name: string;
+  email: string;
+  phone: string;
+  city: string;
+  course: string;
+  valid: boolean;
+}
+
+const SAMPLE_CSV = `name,email,phone,city,course
+Ritika Sahoo,ritika.sahoo@email.com,9876500011,Bhubaneswar,Full-Stack Web Development
+Abhijit Mohanty,abhijit.m@email.com,9876500012,Cuttack,UI/UX & Product Design
+Sneha Das,sneha.das@email.com,9876500013,Puri,Digital Marketing & Growth
+Invalid Row,not-an-email,,,`;
+
+function parseCsv(text: string): ParsedRow[] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const first = lines[0].toLowerCase();
+  const hasHeader = first.includes("name") && first.includes("email");
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+  return dataLines.map((line) => {
+    const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+    const [name = "", email = "", phone = "", city = "", course = ""] = cols;
+    return { name, email, phone, city, course, valid: name.length >= 2 && isEmail(email) };
+  });
+}
+
+function ImportStudentsDialog({
+  open,
+  onOpenChange,
+  onImport,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onImport: (rows: StudentRecord[]) => void;
+}) {
+  const [text, setText] = React.useState("");
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (open) setText("");
+  }, [open]);
+
+  const rows = React.useMemo(() => parseCsv(text), [text]);
+  const validRows = rows.filter((r) => r.valid);
+  const invalidCount = rows.length - validRows.length;
+
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setText(String(reader.result ?? ""));
+    reader.readAsText(file);
+  };
+
+  const doImport = () => {
+    const records: StudentRecord[] = validRows.map((r) => {
+      const courseMeta = courses.find((c) => c.title.toLowerCase() === r.course.toLowerCase());
+      const course = courseMeta?.title ?? r.course ?? courses[0].title;
+      return {
+        id: `STU-${Math.floor(1000 + Math.random() * 8999)}`,
+        name: r.name,
+        email: r.email,
+        phone: r.phone || "—",
+        city: r.city || "—",
+        course,
+        batch: "Unassigned",
+        status: "active",
+        joined: "Today",
+        feesTotal: courseMeta?.fees ?? 50000,
+        feesPaid: 0,
+        attendance: 100,
+        courses: [course],
+      };
+    });
+    onImport(records);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Import students</DialogTitle>
+          <DialogDescription>
+            Paste or upload a CSV with columns: <span className="font-mono text-xs">name, email, phone, city, course</span>.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFile} className="hidden" />
+            <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <UploadCloud className="size-4" /> Upload CSV
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setText(SAMPLE_CSV)}>
+              <FileSpreadsheet className="size-4" /> Paste sample
+            </Button>
+            {text && (
+              <Button type="button" variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => setText("")}>
+                Clear
+              </Button>
+            )}
+          </div>
+
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={"name,email,phone,city,course\nAnanya Mishra,ananya@email.com,9876543210,Bhubaneswar,Full-Stack Web Development"}
+            spellCheck={false}
+            className="h-32 w-full resize-none rounded-xl border border-input bg-background/60 p-3.5 font-mono text-xs leading-relaxed focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+          />
+
+          {rows.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-border">
+              <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2.5 text-sm">
+                <span className="font-medium">Preview</span>
+                <span className="flex items-center gap-3 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-success">
+                    <CheckCircle2 className="size-3.5" /> {validRows.length} ready
+                  </span>
+                  {invalidCount > 0 && (
+                    <span className="inline-flex items-center gap-1.5 text-destructive">
+                      <AlertCircle className="size-3.5" /> {invalidCount} skipped
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="max-h-48 overflow-y-auto">
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-border">
+                    {rows.map((r, i) => (
+                      <tr key={i} className={cn("transition-colors", !r.valid && "bg-destructive/5")}>
+                        <td className="w-8 px-3 py-2 text-center">
+                          {r.valid ? (
+                            <CheckCircle2 className="mx-auto size-4 text-success" />
+                          ) : (
+                            <AlertCircle className="mx-auto size-4 text-destructive" />
+                          )}
+                        </td>
+                        <td className="px-2 py-2 font-medium">{r.name || <span className="text-destructive">missing name</span>}</td>
+                        <td className="px-2 py-2 text-muted-foreground">
+                          {r.email ? (
+                            <span className={cn(!isEmail(r.email) && "text-destructive")}>{r.email}</span>
+                          ) : (
+                            <span className="text-destructive">missing email</span>
+                          )}
+                        </td>
+                        <td className="hidden px-2 py-2 text-muted-foreground sm:table-cell">{r.course || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="button" variant="gradient" disabled={!validRows.length} onClick={doImport}>
+            <Upload className="size-4" /> Import {validRows.length || ""} student{validRows.length === 1 ? "" : "s"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

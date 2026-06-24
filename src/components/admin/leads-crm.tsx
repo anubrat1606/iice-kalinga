@@ -1,0 +1,530 @@
+"use client";
+
+import * as React from "react";
+import { useQueryParamInit } from "@/lib/use-query-param";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  CalendarPlus,
+  ChevronRight,
+  Flag,
+  Mail,
+  MessageCircle,
+  Phone,
+  Plus,
+  Search,
+  Sparkles,
+  StickyNote,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { StatusBadge } from "@/components/admin/status-badge";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { leads as seedLeads, leadStatusMeta, counselors, type Lead, type LeadEventType } from "@/data/leads";
+import { leadStatuses, type LeadStatus } from "@/config/site";
+import { fetchLeads, updateLeadStatus, assignLead, addLeadNote } from "@/lib/api/leads";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatINR, initials, cn } from "@/lib/utils";
+
+const eventIcon: Record<LeadEventType, React.ComponentType<{ className?: string }>> = {
+  created: Sparkles,
+  status: Flag,
+  note: StickyNote,
+  call: Phone,
+  assignment: UserPlus,
+  whatsapp: MessageCircle,
+};
+
+export function LeadsCrm() {
+  const [data, setData] = React.useState<Lead[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [query, setQuery] = React.useState("");
+  useQueryParamInit(setQuery);
+  const [filter, setFilter] = React.useState<LeadStatus | "all">("all");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [open, setOpen] = React.useState(false);
+
+  // Load from the live API (/api/admin/leads). Falls back to bundled seed data
+  // if the request fails so the CRM is never empty.
+  React.useEffect(() => {
+    let active = true;
+    fetchLeads()
+      .then((leads) => {
+        if (active) {
+          setData(leads);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setData(seedLeads);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return data.filter((l) => {
+      const matchStatus = filter === "all" || l.status === filter;
+      const matchQuery =
+        !q ||
+        l.name.toLowerCase().includes(q) ||
+        l.email.toLowerCase().includes(q) ||
+        l.course.toLowerCase().includes(q) ||
+        l.city.toLowerCase().includes(q);
+      return matchStatus && matchQuery;
+    });
+  }, [data, query, filter]);
+
+  const stats = React.useMemo(() => {
+    const byStatus = (s: LeadStatus) => data.filter((l) => l.status === s).length;
+    const pipeline = data
+      .filter((l) => !["enrolled", "rejected"].includes(l.status))
+      .reduce((sum, l) => sum + l.value, 0);
+    const enrolled = byStatus("enrolled");
+    const conversion = data.length ? Math.round((enrolled / data.length) * 100) : 0;
+    return [
+      { label: "Total leads", value: String(data.length), tone: "text-foreground" },
+      { label: "New", value: String(byStatus("new")), tone: "text-info" },
+      { label: "Follow-up", value: String(byStatus("follow_up")), tone: "text-warning" },
+      { label: "Enrolled", value: String(enrolled), tone: "text-success" },
+      { label: "Pipeline value", value: formatINR(pipeline, { compact: true }), tone: "text-foreground" },
+      { label: "Conversion", value: `${conversion}%`, tone: "text-primary" },
+    ];
+  }, [data]);
+
+  const selected = data.find((l) => l.id === selectedId) ?? null;
+
+  const openLead = (id: string) => {
+    setSelectedId(id);
+    setOpen(true);
+  };
+
+  const pushEvent = (id: string, type: LeadEventType, text: string) => {
+    setData((prev) =>
+      prev.map((l) =>
+        l.id === id
+          ? {
+              ...l,
+              lastActivity: "Just now",
+              events: [{ id: `e-${Date.now()}`, type, text, by: "Admin", at: "Just now" }, ...l.events],
+            }
+          : l,
+      ),
+    );
+  };
+
+  const changeStatus = (id: string, status: LeadStatus) => {
+    setData((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+    pushEvent(id, "status", `Status changed to ${leadStatusMeta[status].label}`);
+    void updateLeadStatus(id, status);
+  };
+
+  const assign = (id: string, owner: string | null) => {
+    setData((prev) => prev.map((l) => (l.id === id ? { ...l, assignedTo: owner } : l)));
+    pushEvent(id, "assignment", owner ? `Assigned to ${owner}` : "Unassigned");
+    void assignLead(id, owner);
+  };
+
+  const addNote = (id: string, text: string) => {
+    pushEvent(id, "note", text);
+    void addLeadNote(id, text);
+  };
+
+  const tabs: Array<{ key: LeadStatus | "all"; label: string }> = [
+    { key: "all", label: "All" },
+    ...leadStatuses.map((s) => ({ key: s, label: leadStatusMeta[s].label })),
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {stats.map((s) => (
+          <div key={s.label} className="card-surface p-4">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className={cn("mt-1 font-display text-xl font-bold tabular-nums", s.tone)}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-xs">
+          <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, email, course…"
+            className="pl-10"
+            aria-label="Search leads"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {tabs.map((t) => {
+            const active = filter === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setFilter(t.key)}
+                className={cn(
+                  "relative shrink-0 rounded-full px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
+                  active ? "text-white" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="lead-filter"
+                    className="absolute inset-0 -z-10 rounded-full bg-gradient-brand"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  />
+                )}
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="card-surface overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="px-5 py-3 font-medium">Lead</th>
+                <th className="hidden px-5 py-3 font-medium sm:table-cell">Course</th>
+                <th className="hidden px-5 py-3 font-medium xl:table-cell">Source</th>
+                <th className="hidden px-5 py-3 font-medium lg:table-cell">Owner</th>
+                <th className="hidden px-5 py-3 font-medium md:table-cell">Score</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 text-right font-medium">Value</th>
+                <th className="w-10 px-5 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {loading
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`sk-${i}`}>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="size-9 rounded-full" />
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-3.5 w-28" />
+                            <Skeleton className="h-2.5 w-36" />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden px-5 py-3.5 sm:table-cell"><Skeleton className="h-3 w-32" /></td>
+                      <td className="hidden px-5 py-3.5 xl:table-cell"><Skeleton className="h-3 w-16" /></td>
+                      <td className="hidden px-5 py-3.5 lg:table-cell"><Skeleton className="h-3 w-24" /></td>
+                      <td className="hidden px-5 py-3.5 md:table-cell"><Skeleton className="h-3 w-10" /></td>
+                      <td className="px-5 py-3.5"><Skeleton className="h-5 w-20 rounded-full" /></td>
+                      <td className="px-5 py-3.5"><Skeleton className="ml-auto h-3 w-16" /></td>
+                      <td className="px-5 py-3.5" />
+                    </tr>
+                  ))
+                : filtered.map((lead) => (
+                <tr
+                  key={lead.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open lead ${lead.name}`}
+                  onClick={() => openLead(lead.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openLead(lead.id);
+                    }
+                  }}
+                  className="cursor-pointer transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                >
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-xs font-semibold text-white">
+                        {initials(lead.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{lead.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{lead.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="hidden px-5 py-3 text-muted-foreground sm:table-cell">{lead.course}</td>
+                  <td className="hidden px-5 py-3 text-muted-foreground xl:table-cell">{lead.source}</td>
+                  <td className="hidden px-5 py-3 lg:table-cell">
+                    {lead.assignedTo ? (
+                      <span className="text-muted-foreground">{lead.assignedTo}</span>
+                    ) : (
+                      <span className="text-xs italic text-muted-foreground/60">Unassigned</span>
+                    )}
+                  </td>
+                  <td className="hidden px-5 py-3 md:table-cell">
+                    <ScoreMeter score={lead.score} />
+                  </td>
+                  <td className="px-5 py-3">
+                    <StatusBadge status={lead.status} />
+                  </td>
+                  <td className="px-5 py-3 text-right font-medium tabular-nums">{formatINR(lead.value)}</td>
+                  <td className="px-5 py-3 text-muted-foreground">
+                    <ChevronRight className="size-4" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {!loading && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <Users className="size-9 text-muted-foreground/40" />
+            <p className="mt-3 font-medium">No leads match your filters</p>
+            <p className="mt-1 text-sm text-muted-foreground">Try a different status or search term.</p>
+          </div>
+        )}
+      </div>
+
+      <LeadDetailSheet
+        lead={selected}
+        open={open}
+        onOpenChange={setOpen}
+        onStatus={changeStatus}
+        onAssign={assign}
+        onAddNote={addNote}
+      />
+    </div>
+  );
+}
+
+function ScoreMeter({ score }: { score: number }) {
+  const color = score >= 75 ? "bg-success" : score >= 50 ? "bg-warning" : "bg-muted-foreground/50";
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+        <div className={cn("h-full rounded-full", color)} style={{ width: `${score}%` }} />
+      </div>
+      <span className="text-xs font-medium tabular-nums text-muted-foreground">{score}</span>
+    </div>
+  );
+}
+
+function LeadDetailSheet({
+  lead,
+  open,
+  onOpenChange,
+  onStatus,
+  onAssign,
+  onAddNote,
+}: {
+  lead: Lead | null;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onStatus: (id: string, s: LeadStatus) => void;
+  onAssign: (id: string, owner: string | null) => void;
+  onAddNote: (id: string, text: string) => void;
+}) {
+  const [note, setNote] = React.useState("");
+
+  React.useEffect(() => {
+    if (!open) setNote("");
+  }, [open, lead?.id]);
+
+  if (!lead) return null;
+
+  const quickActions = [
+    { icon: Phone, label: "Call", href: `tel:${lead.phone.replace(/\s/g, "")}` },
+    { icon: MessageCircle, label: "WhatsApp", href: `https://wa.me/${lead.phone.replace(/\D/g, "")}` },
+    { icon: Mail, label: "Email", href: `mailto:${lead.email}` },
+  ];
+
+  const meta = [
+    { label: "Course", value: lead.course },
+    { label: "Source", value: lead.source },
+    { label: "City", value: lead.city },
+    { label: "Phone", value: lead.phone },
+    { label: "Value", value: formatINR(lead.value) },
+    { label: "Created", value: lead.createdAt },
+  ];
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="space-y-0">
+          <div className="flex items-start gap-3.5 pr-8">
+            <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-brand text-sm font-semibold text-white">
+              {initials(lead.name)}
+            </span>
+            <div className="min-w-0">
+              <SheetTitle className="truncate">{lead.name}</SheetTitle>
+              <p className="truncate text-sm text-muted-foreground">{lead.email}</p>
+              <div className="mt-2 flex items-center gap-2">
+                <StatusBadge status={lead.status} />
+                <span className="font-mono text-xs text-muted-foreground">{lead.id}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {quickActions.map((a) => (
+              <a
+                key={a.label}
+                href={a.href}
+                target={a.label !== "Call" ? "_blank" : undefined}
+                rel="noopener noreferrer"
+                className="flex flex-col items-center gap-1.5 rounded-xl border border-border bg-background/50 py-2.5 text-xs font-medium transition-colors hover:border-primary/30 hover:bg-accent cursor-pointer"
+              >
+                <a.icon className="size-4 text-primary" />
+                {a.label}
+              </a>
+            ))}
+          </div>
+        </SheetHeader>
+
+        <div className="flex-1 space-y-6 overflow-y-auto p-6">
+          {/* Pipeline */}
+          <section>
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pipeline stage</p>
+            <div className="flex flex-wrap gap-1.5">
+              {leadStatuses.map((s) => {
+                const active = lead.status === s;
+                const m = leadStatusMeta[s];
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => onStatus(lead.id, s)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-all cursor-pointer",
+                      active
+                        ? cn(m.badge, "ring-transparent")
+                        : "text-muted-foreground ring-border hover:bg-accent",
+                    )}
+                  >
+                    <span className={cn("size-1.5 rounded-full", active ? m.dot : "bg-muted-foreground/40")} />
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Owner */}
+          <section className="flex items-center justify-between rounded-xl border border-border bg-background/50 p-3.5">
+            <div>
+              <p className="text-xs text-muted-foreground">Assigned counsellor</p>
+              <p className="mt-0.5 text-sm font-medium">{lead.assignedTo ?? "Unassigned"}</p>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <UserPlus className="size-4" /> Reassign
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Assign to</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {counselors.map((c) => (
+                  <DropdownMenuItem key={c} onClick={() => onAssign(lead.id, c)}>
+                    {c}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => onAssign(lead.id, null)}>Unassign</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </section>
+
+          {/* Meta */}
+          <section className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border bg-background/50 p-4">
+            {meta.map((m) => (
+              <div key={m.label}>
+                <p className="text-xs text-muted-foreground">{m.label}</p>
+                <p className="mt-0.5 text-sm font-medium">{m.value}</p>
+              </div>
+            ))}
+          </section>
+
+          {/* Add note */}
+          <section>
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Log a note</p>
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Add a note, call summary, or next step…"
+              className="min-h-[80px]"
+            />
+            <div className="mt-2.5 flex items-center justify-between">
+              <button className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer">
+                <CalendarPlus className="size-4" /> Schedule follow-up
+              </button>
+              <Button
+                size="sm"
+                variant="gradient"
+                disabled={!note.trim()}
+                onClick={() => {
+                  onAddNote(lead.id, note.trim());
+                  setNote("");
+                }}
+              >
+                <Plus className="size-4" /> Add note
+              </Button>
+            </div>
+          </section>
+
+          {/* Timeline */}
+          <section>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Timeline</p>
+            <ol className="space-y-4">
+              <AnimatePresence initial={false}>
+                {lead.events.map((ev, i) => {
+                  const Icon = eventIcon[ev.type];
+                  return (
+                    <motion.li
+                      key={ev.id}
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="relative flex gap-3.5 pl-1"
+                    >
+                      {i !== lead.events.length - 1 && (
+                        <span className="absolute left-[15px] top-8 h-[calc(100%-12px)] w-px bg-border" />
+                      )}
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+                        <Icon className="size-4" />
+                      </span>
+                      <div className="-mt-0.5 pb-1">
+                        <p className="text-sm leading-snug">{ev.text}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {ev.by} · {ev.at}
+                        </p>
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </AnimatePresence>
+            </ol>
+          </section>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

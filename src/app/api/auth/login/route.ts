@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { isEmail } from "@/lib/validation";
+import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
+import { verifyPassword } from "@/lib/auth/password";
+import { createSession } from "@/lib/auth/session";
+import { demoUsers, roleHome } from "@/data/demo-users";
+import type { Role } from "@/config/site";
+
+export const runtime = "nodejs";
+
+function clientIp(req: Request) {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+export async function POST(req: Request) {
+  let body: { email?: string; password?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
+  }
+
+  const email = (body.email || "").trim().toLowerCase();
+  const password = body.password || "";
+  if (!isEmail(email) || !password) {
+    return NextResponse.json({ ok: false, message: "Please enter a valid email and password." }, { status: 400 });
+  }
+
+  // ── Live mode: authenticate against the database ──
+  if (isDbConfigured()) {
+    try {
+      await connectDB();
+      const { User } = await import("@/models/User");
+      const { writeAudit } = await import("@/models/AuditLog");
+      const user = await User.findOne({ email }).select("+passwordHash");
+      if (!user || user.status === "suspended" || !(await verifyPassword(password, user.passwordHash))) {
+        return NextResponse.json({ ok: false, message: "We couldn't find an account with those credentials." }, { status: 401 });
+      }
+      user.lastLoginAt = new Date();
+      await user.save();
+      await createSession({ sub: String(user._id), email: user.email, role: user.role, name: user.name });
+      await writeAudit({ actor: user.name, role: user.role, action: "login", target: "Admin console", ip: clientIp(req) });
+      return NextResponse.json({
+        ok: true,
+        user: { name: user.name, email: user.email, role: user.role },
+        redirect: roleHome[user.role as Role] ?? "/",
+      });
+    } catch {
+      return NextResponse.json({ ok: false, message: "Service unavailable. Please try again." }, { status: 503 });
+    }
+  }
+
+  // ── Demo mode (no MONGODB_URL): seeded accounts ──
+  const demo = demoUsers.find((u) => u.email === email && u.password === password);
+  if (!demo) {
+    return NextResponse.json({ ok: false, message: "We couldn't find an account with those credentials." }, { status: 401 });
+  }
+  await createSession({ sub: `demo-${demo.role}`, email: demo.email, role: demo.role, name: demo.name });
+  return NextResponse.json({
+    ok: true,
+    user: { name: demo.name, email: demo.email, role: demo.role },
+    redirect: roleHome[demo.role],
+  });
+}

@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { logoutAndRedirect } from "@/lib/auth/logout-client";
 import { cn } from "@/lib/utils";
 
 const notifications = [
@@ -128,10 +129,8 @@ export function AdminTopbar({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem destructive asChild>
-              <Link href="/login">
-                <LogOut /> Sign out
-              </Link>
+            <DropdownMenuItem destructive onSelect={() => logoutAndRedirect()}>
+              <LogOut /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { PortalCommand, PortalUser } from "@/config/portal-nav";
+import { logoutAndRedirect } from "@/lib/auth/logout-client";
 import { cn } from "@/lib/utils";
 
 export interface PortalNotification {
@@ -139,10 +140,8 @@ export function PortalTopbar({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem destructive asChild>
-              <Link href="/login">
-                <LogOut /> Sign out
-              </Link>
+            <DropdownMenuItem destructive onSelect={() => logoutAndRedirect()}>
+              <LogOut /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

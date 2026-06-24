@@ -8,6 +8,7 @@ import {
   Check,
   KeyRound,
   Laptop,
+  Loader2,
   LogOut,
   Moon,
   Save,
@@ -23,6 +24,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { studentProfile } from "@/data/student-exams";
 import { initials, cn } from "@/lib/utils";
+import { changePassword } from "@/lib/api/account";
 
 function SavedHint({ show }: { show: boolean }) {
   return (
@@ -145,11 +147,17 @@ function SecurityTab() {
   const [saved, save] = useSaved();
   const [twoFA, setTwoFA] = React.useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const [busy, setBusy] = React.useState(false);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pw.next.length < 8) return setError("New password must be at least 8 characters.");
     if (pw.next !== pw.confirm) return setError("New passwords do not match.");
     setError("");
+    setBusy(true);
+    const res = await changePassword(pw.current, pw.next);
+    setBusy(false);
+    if (!res.ok) return setError(res.message);
     setPw({ current: "", next: "", confirm: "" });
     save();
   };
@@ -184,8 +192,8 @@ function SecurityTab() {
         )}
 
         <div className="mt-6 flex items-center gap-4">
-          <Button type="submit" variant="gradient">
-            <KeyRound className="size-4" /> Update password
+          <Button type="submit" variant="gradient" disabled={busy}>
+            {busy ? <><Loader2 className="size-4 animate-spin" /> Updating…</> : <><KeyRound className="size-4" /> Update password</>}
           </Button>
           <SavedHint show={saved} />
         </div>

@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { changePassword } from "@/lib/api/account";
 import { cn } from "@/lib/utils";
 
 const sessionsSeed = [
@@ -172,11 +173,11 @@ function TwoFactorCard() {
 function PasswordCard() {
   const [form, setForm] = React.useState({ current: "", next: "", confirm: "" });
   const [show, setShow] = React.useState(false);
-  const [status, setStatus] = React.useState<"idle" | "saved" | "error">("idle");
+  const [status, setStatus] = React.useState<"idle" | "submitting" | "saved" | "error">("idle");
   const [msg, setMsg] = React.useState("");
   const score = scorePassword(form.next);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.current || form.next.length < 8) {
       setStatus("error");
@@ -188,8 +189,15 @@ function PasswordCard() {
       setMsg("New passwords don't match.");
       return;
     }
+    setStatus("submitting");
+    const res = await changePassword(form.current, form.next);
+    if (!res.ok) {
+      setStatus("error");
+      setMsg(res.message);
+      return;
+    }
     setStatus("saved");
-    setMsg("Password updated.");
+    setMsg(res.message);
     setForm({ current: "", next: "", confirm: "" });
     setTimeout(() => setStatus("idle"), 2800);
   };
@@ -237,7 +245,9 @@ function PasswordCard() {
       </div>
 
       <div className="mt-5 flex items-center gap-3">
-        <Button type="submit" variant="gradient">Update password</Button>
+        <Button type="submit" variant="gradient" disabled={status === "submitting"}>
+          {status === "submitting" ? <><Loader2 className="size-4 animate-spin" /> Updating…</> : "Update password"}
+        </Button>
         {status === "saved" && <span className="inline-flex items-center gap-1.5 text-sm font-medium text-success"><Check className="size-4" /> {msg}</span>}
         {status === "error" && <span className="text-sm font-medium text-destructive">{msg}</span>}
       </div>

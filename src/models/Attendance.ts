@@ -12,7 +12,10 @@ const AttendanceSchema = new Schema(
   { timestamps: true },
 );
 
-AttendanceSchema.index({ student: 1, date: 1 }, { unique: true });
+// One record per student per course per day (lets a student be marked across
+// multiple programs/batches on the same date — the old {student,date} unique
+// index wrongly blocked that).
+AttendanceSchema.index({ student: 1, course: 1, date: 1 }, { unique: true });
 
 export type AttendanceDoc = InferSchemaType<typeof AttendanceSchema> & { _id: string };
 

@@ -40,6 +40,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     password: "",
   });
   const [show, setShow] = React.useState(false);
+  const [keepSignedIn, setKeepSignedIn] = React.useState(false);
   const [errors, setErrors] = React.useState<Errors>({});
   const [status, setStatus] = React.useState<"idle" | "submitting" | "ok" | "error">("idle");
   const [serverMsg, setServerMsg] = React.useState("");
@@ -54,7 +55,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setServerMsg("");
     const endpoint = isLogin ? "/api/auth/login" : "/api/auth/register";
     const payload = isLogin
-      ? { email: form.email, password: form.password }
+      ? { email: form.email, password: form.password, remember: keepSignedIn }
       : form;
     try {
       const res = await fetch(endpoint, {
@@ -199,6 +200,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
           <input
             type="checkbox"
+            checked={keepSignedIn}
+            onChange={(e) => setKeepSignedIn(e.target.checked)}
             className="size-4 rounded border-input text-primary accent-primary"
           />
           Keep me signed in

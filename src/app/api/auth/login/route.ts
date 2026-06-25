@@ -13,7 +13,7 @@ function clientIp(req: Request) {
 }
 
 export async function POST(req: Request) {
-  let body: { email?: string; password?: string };
+  let body: { email?: string; password?: string; remember?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
 
   const email = (body.email || "").trim().toLowerCase();
   const password = body.password || "";
+  const remember = body.remember === true; // session-only unless "Keep me signed in" is checked
   if (!isEmail(email) || !password) {
     return NextResponse.json({ ok: false, message: "Please enter a valid email and password." }, { status: 400 });
   }
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
       }
       user.lastLoginAt = new Date();
       await user.save();
-      await createSession({ sub: String(user._id), email: user.email, role: user.role, name: user.name });
+      await createSession({ sub: String(user._id), email: user.email, role: user.role, name: user.name }, remember);
       await writeAudit({ actor: user.name, role: user.role, action: "login", target: "Admin console", ip: clientIp(req) });
       return NextResponse.json({
         ok: true,
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
   if (!demo) {
     return NextResponse.json({ ok: false, message: "We couldn't find an account with those credentials." }, { status: 401 });
   }
-  await createSession({ sub: `demo-${demo.role}`, email: demo.email, role: demo.role, name: demo.name });
+  await createSession({ sub: `demo-${demo.role}`, email: demo.email, role: demo.role, name: demo.name }, remember);
   return NextResponse.json({
     ok: true,
     user: { name: demo.name, email: demo.email, role: demo.role },

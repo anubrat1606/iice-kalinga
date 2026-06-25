@@ -3,7 +3,7 @@ import { SESSION_COOKIE, signSession, verifySession, type SessionPayload } from 
 
 const MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-export async function createSession(payload: SessionPayload) {
+export async function createSession(payload: SessionPayload, remember = true) {
   const token = await signSession(payload);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
@@ -11,7 +11,9 @@ export async function createSession(payload: SessionPayload) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: MAX_AGE,
+    // "Keep me signed in" → persistent 7-day cookie; otherwise a session cookie
+    // (no maxAge) that the browser clears when it closes.
+    ...(remember ? { maxAge: MAX_AGE } : {}),
   });
 }
 

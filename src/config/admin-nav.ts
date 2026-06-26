@@ -3,6 +3,7 @@ import {
   Banknote,
   BookOpen,
   CalendarCheck,
+  ClipboardCheck,
   FileBarChart,
   GraduationCap,
   LayoutDashboard,
@@ -44,6 +45,7 @@ export const adminNav: AdminNavSection[] = [
     label: "Academics",
     items: [
       { title: "Courses", href: "/admin/courses", icon: BookOpen, ready: true },
+      { title: "Attendance", href: "/admin/attendance", icon: ClipboardCheck, ready: true },
       { title: "Examinations", href: "/admin/exams", icon: CalendarCheck, ready: true },
       { title: "Certificates", href: "/admin/certificates", icon: Award, ready: true },
     ],

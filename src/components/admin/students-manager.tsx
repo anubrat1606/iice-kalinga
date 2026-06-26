@@ -9,8 +9,12 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   GraduationCap,
+  KeyRound,
+  Loader2,
   MoreHorizontal,
+  Pencil,
   RotateCcw,
+  Save,
   Search,
   Trash2,
   Upload,
@@ -46,7 +50,8 @@ import {
   type StudentStatus,
 } from "@/data/admin-students";
 import { courses } from "@/data/courses";
-import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent } from "@/lib/api/students";
+import { batchesForCourseTitle } from "@/data/programs";
+import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent, editStudent, setStudentCredentials } from "@/lib/api/students";
 import { isEmail } from "@/lib/validation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatINR, initials, cn } from "@/lib/utils";
@@ -155,6 +160,15 @@ export function StudentsManager() {
     setData((prev) => [...rows, ...prev]);
     setImportOpen(false);
     void bulkCreateStudents(rows);
+  };
+
+  const applyEdit = (id: string, fields: Partial<StudentRecord>) => {
+    setData((prev) => prev.map((s) => (s.id === id ? { ...s, ...fields } : s)));
+    return editStudent(id, fields);
+  };
+  const applyCredentials = (id: string, payload: { email?: string; password?: string }) => {
+    if (payload.email) setData((prev) => prev.map((s) => (s.id === id ? { ...s, email: payload.email! } : s)));
+    return setStudentCredentials(id, payload);
   };
 
   const filters: Array<{ key: StudentStatus | "all"; label: string }> = [
@@ -371,7 +385,7 @@ export function StudentsManager() {
         )}
       </div>
 
-      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} />
+      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} />
       <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} />
       <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} />
     </div>
@@ -383,11 +397,15 @@ function StudentDetail({
   open,
   onOpenChange,
   onStatus,
+  onEdit,
+  onCredentials,
 }: {
   student: StudentRecord | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onStatus: (id: string, s: StudentStatus) => void;
+  onEdit: (id: string, fields: Partial<StudentRecord>) => Promise<{ ok: boolean; message?: string }>;
+  onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
 }) {
   if (!student) return null;
   const meta = studentStatusMeta[student.status];
@@ -453,6 +471,7 @@ function StudentDetail({
               <TabsTrigger value="courses" className="flex-1">Courses</TabsTrigger>
               <TabsTrigger value="payments" className="flex-1">Payments</TabsTrigger>
               <TabsTrigger value="exams" className="flex-1">Exams</TabsTrigger>
+              <TabsTrigger value="edit" className="flex-1">Edit</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview">
@@ -523,10 +542,159 @@ function StudentDetail({
                 ))}
               </ul>
             </TabsContent>
+
+            <TabsContent value="edit">
+              <EditStudentTab key={student.id} student={student} onEdit={onEdit} onCredentials={onCredentials} />
+            </TabsContent>
           </Tabs>
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function EditField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+const editSelectCls =
+  "h-10 w-full appearance-none rounded-lg border border-input bg-background/60 px-3 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15";
+
+function EditStudentTab({
+  student,
+  onEdit,
+  onCredentials,
+}: {
+  student: StudentRecord;
+  onEdit: (id: string, fields: Partial<StudentRecord>) => Promise<{ ok: boolean; message?: string }>;
+  onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
+}) {
+  const [form, setForm] = React.useState({
+    name: student.name,
+    phone: student.phone === "—" ? "" : student.phone,
+    city: student.city === "—" ? "" : student.city,
+    course: student.course,
+    batch: student.batch,
+    feesTotal: String(student.feesTotal),
+    feesPaid: String(student.feesPaid),
+    attendance: String(student.attendance),
+  });
+  const [pState, setPState] = React.useState<"idle" | "saving" | "ok" | "err">("idle");
+  const [pMsg, setPMsg] = React.useState("");
+  const field = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const batchOpts = batchesForCourseTitle(form.course);
+  const onCourse = (v: string) => {
+    const opts = batchesForCourseTitle(v);
+    setForm((f) => ({ ...f, course: v, batch: opts[0]?.id ?? f.batch }));
+  };
+
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPState("saving");
+    const res = await onEdit(student.id, {
+      name: form.name.trim(),
+      phone: form.phone.trim() || "—",
+      city: form.city.trim() || "—",
+      course: form.course,
+      batch: form.batch,
+      feesTotal: Number(form.feesTotal) || 0,
+      feesPaid: Number(form.feesPaid) || 0,
+      attendance: Math.max(0, Math.min(100, Number(form.attendance) || 0)),
+    });
+    if (res.ok) {
+      setPState("ok");
+      setPMsg("Profile updated.");
+      setTimeout(() => setPState("idle"), 2500);
+    } else {
+      setPState("err");
+      setPMsg(res.message || "Couldn't save profile.");
+    }
+  };
+
+  const [cred, setCred] = React.useState({ email: student.email, password: "" });
+  const [cState, setCState] = React.useState<"idle" | "saving" | "ok" | "err">("idle");
+  const [cMsg, setCMsg] = React.useState("");
+  const saveCred = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const emailChanged = cred.email.trim().toLowerCase() !== student.email.toLowerCase();
+    if (!emailChanged && !cred.password) {
+      setCState("err");
+      setCMsg("Change the email or set a new password.");
+      return;
+    }
+    if (cred.password && cred.password.length < 8) {
+      setCState("err");
+      setCMsg("Password must be at least 8 characters.");
+      return;
+    }
+    setCState("saving");
+    const res = await onCredentials(student.id, {
+      email: emailChanged ? cred.email.trim() : undefined,
+      password: cred.password || undefined,
+    });
+    if (res.ok) {
+      setCState("ok");
+      setCMsg("Login updated.");
+      setCred((c) => ({ ...c, password: "" }));
+      setTimeout(() => setCState("idle"), 2500);
+    } else {
+      setCState("err");
+      setCMsg(res.message || "Couldn't update login.");
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <form onSubmit={saveProfile} className="space-y-4 rounded-xl border border-border bg-background/50 p-4">
+        <p className="flex items-center gap-2 text-sm font-semibold"><Pencil className="size-4 text-primary" /> Profile</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <EditField label="Full name"><Input value={form.name} onChange={(e) => field("name", e.target.value)} className="h-10" /></EditField>
+          <EditField label="Phone"><Input value={form.phone} onChange={(e) => field("phone", e.target.value)} className="h-10" /></EditField>
+          <EditField label="City"><Input value={form.city} onChange={(e) => field("city", e.target.value)} className="h-10" /></EditField>
+          <EditField label="Attendance %"><Input type="number" min="0" max="100" value={form.attendance} onChange={(e) => field("attendance", e.target.value)} className="h-10" /></EditField>
+          <EditField label="Course">
+            <select value={form.course} onChange={(e) => onCourse(e.target.value)} className={editSelectCls}>
+              {courses.map((c) => <option key={c.slug} value={c.title}>{c.title}</option>)}
+            </select>
+          </EditField>
+          <EditField label="Batch">
+            <select value={form.batch} onChange={(e) => field("batch", e.target.value)} className={editSelectCls}>
+              {batchOpts.length ? batchOpts.map((b) => <option key={b.id} value={b.id}>{b.shift}</option>) : <option value={form.batch}>{form.batch}</option>}
+            </select>
+          </EditField>
+          <EditField label="Fees total (₹)"><Input type="number" value={form.feesTotal} onChange={(e) => field("feesTotal", e.target.value)} className="h-10" /></EditField>
+          <EditField label="Fees paid (₹)"><Input type="number" value={form.feesPaid} onChange={(e) => field("feesPaid", e.target.value)} className="h-10" /></EditField>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button type="submit" variant="gradient" size="sm" disabled={pState === "saving"}>
+            {pState === "saving" ? <><Loader2 className="size-4 animate-spin" /> Saving…</> : <><Save className="size-4" /> Save profile</>}
+          </Button>
+          {pState === "ok" && <span className="inline-flex items-center gap-1.5 text-sm font-medium text-success"><CheckCircle2 className="size-4" /> {pMsg}</span>}
+          {pState === "err" && <span className="text-sm font-medium text-destructive">{pMsg}</span>}
+        </div>
+      </form>
+
+      <form onSubmit={saveCred} className="space-y-4 rounded-xl border border-border bg-background/50 p-4">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-primary" /> Login credentials</p>
+          <p className="mt-1 text-xs text-muted-foreground">Override the student's login. Setting a password (re)creates or resets their account; leave it blank to only change the email.</p>
+        </div>
+        <EditField label="Login email"><Input type="email" value={cred.email} onChange={(e) => setCred({ ...cred, email: e.target.value })} className="h-10" /></EditField>
+        <EditField label="New password"><Input type="password" value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} placeholder="Leave blank to keep current" className="h-10" /></EditField>
+        <div className="flex items-center gap-3">
+          <Button type="submit" variant="outline" size="sm" disabled={cState === "saving"}>
+            {cState === "saving" ? <><Loader2 className="size-4 animate-spin" /> Updating…</> : <><KeyRound className="size-4" /> Update login</>}
+          </Button>
+          {cState === "ok" && <span className="inline-flex items-center gap-1.5 text-sm font-medium text-success"><CheckCircle2 className="size-4" /> {cMsg}</span>}
+          {cState === "err" && <span className="text-sm font-medium text-destructive">{cMsg}</span>}
+        </div>
+      </form>
+    </div>
   );
 }
 

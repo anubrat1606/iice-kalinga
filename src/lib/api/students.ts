@@ -43,3 +43,22 @@ export const bulkCreateStudents = (students: StudentRecord[]) =>
 export const setStudentStatus = (id: string, status: StudentStatus) =>
   send(`/api/admin/students/${encodeURIComponent(id)}`, "PATCH", { action: "status", value: status });
 export const deleteStudent = (id: string) => send(`/api/admin/students/${encodeURIComponent(id)}`, "DELETE");
+
+/** Returns the parsed result so the UI can surface validation errors (unlike fire-and-forget `send`). */
+async function patch(id: string, payload: unknown): Promise<{ ok: boolean; message?: string; email?: string }> {
+  try {
+    const res = await fetch(`/api/admin/students/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok === true, message: data.message, email: data.email };
+  } catch {
+    return { ok: false, message: "Network error." };
+  }
+}
+
+export const editStudent = (id: string, fields: Partial<StudentRecord>) => patch(id, { action: "edit", ...fields });
+export const setStudentCredentials = (id: string, payload: { email?: string; password?: string }) =>
+  patch(id, { action: "credentials", ...payload });

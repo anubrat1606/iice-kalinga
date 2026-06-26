@@ -25,17 +25,59 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const student = await Student.findOne({ studentId: id });
   if (!student) return NextResponse.json({ ok: false, message: "Student not found." }, { status: 404 });
 
+  // ── Suspend / restore ──
   if (body.action === "status") {
     const before = student.status;
     student.status = body.value === "suspended" ? "suspended" : "active";
     await student.save();
     await writeAudit({ actor: user.name, role: user.role, action: body.value === "suspended" ? "suspend" : "update", target: `Student · ${student.name}`, field: "Status", before, after: student.status });
-  } else {
-    for (const k of EDITABLE) if (k in body) (student as any)[k] = body[k];
-    await student.save();
-    await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Student · ${student.name}` });
+    return NextResponse.json({ ok: true, student });
   }
 
+  // ── Credential override: manage the student's login (email + password) ──
+  if (body.action === "credentials") {
+    const { User } = await import("@/models/User");
+    const { hashPassword } = await import("@/lib/auth/password");
+
+    const newEmail = String(body.email || student.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return NextResponse.json({ ok: false, message: "Enter a valid login email." }, { status: 400 });
+    }
+    if (password && password.length < 8) {
+      return NextResponse.json({ ok: false, message: "Password must be at least 8 characters." }, { status: 400 });
+    }
+
+    let userDoc = student.user ? await User.findById(student.user) : null;
+    if (!userDoc) userDoc = await User.findOne({ email: student.email });
+
+    try {
+      if (!userDoc) {
+        if (password.length < 8) {
+          return NextResponse.json({ ok: false, message: "Set a password (8+ characters) to create this student's login." }, { status: 400 });
+        }
+        userDoc = await User.create({ name: student.name, email: newEmail, role: "student", passwordHash: await hashPassword(password), emailVerified: true });
+      } else {
+        if (body.email) userDoc.email = newEmail;
+        if (password) userDoc.passwordHash = await hashPassword(password);
+        await userDoc.save();
+      }
+    } catch (e: unknown) {
+      const dup = (e as { code?: number }).code === 11000;
+      return NextResponse.json({ ok: false, message: dup ? "That email is already used by another account." : "Couldn't update the login." }, { status: 400 });
+    }
+
+    student.user = userDoc._id;
+    if (body.email) student.email = newEmail;
+    await student.save();
+    await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Login credentials · ${student.name}`, field: body.password ? "Email + password" : "Email" });
+    return NextResponse.json({ ok: true, email: newEmail, hasLogin: true });
+  }
+
+  // ── Edit profile fields ──
+  for (const k of EDITABLE) if (k in body) (student as Record<string, unknown>)[k] = body[k];
+  await student.save();
+  await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Student · ${student.name}` });
   return NextResponse.json({ ok: true, student });
 }
 

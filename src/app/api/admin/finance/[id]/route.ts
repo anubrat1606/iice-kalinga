@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth/guard";
 import { ADMIN_ROLES } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
-import { feesDelta } from "@/lib/finance";
+import { feesDelta, feesTotalDelta } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
@@ -28,12 +28,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!txn) return NextResponse.json({ ok: false, message: "Transaction not found." }, { status: 404 });
 
   const oldDelta = feesDelta(txn.type, txn.status, txn.amount);
+  const oldTotalDelta = feesTotalDelta(txn.type, txn.amount);
   for (const k of EDITABLE) if (k in body) (txn as Record<string, unknown>)[k] = k === "amount" ? Number(body[k]) : body[k];
   await txn.save();
 
-  const newDelta = feesDelta(txn.type, txn.status, txn.amount);
-  if (txn.student && newDelta - oldDelta !== 0) {
-    await Student.updateOne({ _id: txn.student }, { $inc: { feesPaid: newDelta - oldDelta } });
+  const paidInc = feesDelta(txn.type, txn.status, txn.amount) - oldDelta;
+  const totalInc = feesTotalDelta(txn.type, txn.amount) - oldTotalDelta;
+  if (txn.student && (paidInc !== 0 || totalInc !== 0)) {
+    await Student.updateOne({ _id: txn.student }, { $inc: { feesPaid: paidInc, feesTotal: totalInc } });
   }
 
   await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Transaction · ${txn.paymentId}` });
@@ -57,8 +59,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   if (!txn) return NextResponse.json({ ok: false, message: "Transaction not found." }, { status: 404 });
 
   const delta = feesDelta(txn.type, txn.status, txn.amount);
-  if (txn.student && delta) {
-    await Student.updateOne({ _id: txn.student }, { $inc: { feesPaid: -delta } });
+  const totalDelta = feesTotalDelta(txn.type, txn.amount);
+  if (txn.student && (delta || totalDelta)) {
+    await Student.updateOne({ _id: txn.student }, { $inc: { feesPaid: -delta, feesTotal: -totalDelta } });
   }
   await Payment.deleteOne({ _id: txn._id });
 

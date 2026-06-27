@@ -3,7 +3,7 @@ import { guard } from "@/lib/auth/guard";
 import { ADMIN_ROLES } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { financeSummary, outstandingPayments, transactions as seedTxns } from "@/data/admin-finance";
-import { feesDelta, generateTxnId } from "@/lib/finance";
+import { feesDelta, feesTotalDelta, generateTxnId } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
@@ -99,8 +99,9 @@ export async function POST(req: Request) {
   });
 
   const delta = feesDelta(type, status, amount);
-  if (studentRef && delta) {
-    await Student.updateOne({ _id: studentRef }, { $inc: { feesPaid: delta } });
+  const totalDelta = feesTotalDelta(type, amount);
+  if (studentRef && (delta || totalDelta)) {
+    await Student.updateOne({ _id: studentRef }, { $inc: { feesPaid: delta, feesTotal: totalDelta } });
   }
 
   await writeAudit({ actor: user.name, role: user.role, action: "create", target: `Transaction · ${studentName || "—"} · ₹${amount}` });

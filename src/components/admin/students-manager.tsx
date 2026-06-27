@@ -13,6 +13,7 @@ import {
   Loader2,
   MoreHorizontal,
   Pencil,
+  Percent,
   RotateCcw,
   Save,
   Search,
@@ -52,6 +53,7 @@ import {
 import { courses } from "@/data/courses";
 import { batchesForCourseTitle } from "@/data/programs";
 import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent, editStudent, setStudentCredentials } from "@/lib/api/students";
+import { recordTransaction } from "@/lib/api/finance";
 import { isEmail } from "@/lib/validation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatINR, initials, cn } from "@/lib/utils";
@@ -169,6 +171,10 @@ export function StudentsManager() {
   const applyCredentials = (id: string, payload: { email?: string; password?: string }) => {
     if (payload.email) setData((prev) => prev.map((s) => (s.id === id ? { ...s, email: payload.email! } : s)));
     return setStudentCredentials(id, payload);
+  };
+  const applyDiscount = (id: string, amount: number) => {
+    setData((prev) => prev.map((s) => (s.id === id ? { ...s, feesTotal: Math.max(0, s.feesTotal - amount) } : s)));
+    return recordTransaction({ studentId: id, amount, type: "discount", method: "Adjustment", status: "success" });
   };
 
   const filters: Array<{ key: StudentStatus | "all"; label: string }> = [
@@ -385,7 +391,7 @@ export function StudentsManager() {
         )}
       </div>
 
-      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} />
+      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} onDiscount={applyDiscount} />
       <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} />
       <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} />
     </div>
@@ -399,6 +405,7 @@ function StudentDetail({
   onStatus,
   onEdit,
   onCredentials,
+  onDiscount,
 }: {
   student: StudentRecord | null;
   open: boolean;
@@ -406,7 +413,9 @@ function StudentDetail({
   onStatus: (id: string, s: StudentStatus) => void;
   onEdit: (id: string, fields: Partial<StudentRecord>) => Promise<{ ok: boolean; message?: string }>;
   onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
+  onDiscount: (id: string, amount: number) => Promise<{ ok: boolean; message?: string }>;
 }) {
+  const [discountOpen, setDiscountOpen] = React.useState(false);
   if (!student) return null;
   const meta = studentStatusMeta[student.status];
   const due = student.feesTotal - student.feesPaid;
@@ -432,6 +441,7 @@ function StudentDetail({
   ];
 
   return (
+    <>
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
         <SheetHeader className="space-y-0">
@@ -525,6 +535,9 @@ function StudentDetail({
                 </ul>
                 {due > 0 && <p className="mt-3 text-xs text-warning">Outstanding balance: {formatINR(due)}</p>}
               </div>
+              <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setDiscountOpen(true)}>
+                <Percent className="size-4" /> Give discount
+              </Button>
             </TabsContent>
 
             <TabsContent value="exams">
@@ -550,6 +563,108 @@ function StudentDetail({
         </div>
       </SheetContent>
     </Sheet>
+    <DiscountDialog open={discountOpen} onOpenChange={setDiscountOpen} student={student} onApply={onDiscount} />
+    </>
+  );
+}
+
+function DiscountDialog({
+  open,
+  onOpenChange,
+  student,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  student: StudentRecord;
+  onApply: (id: string, amount: number) => Promise<{ ok: boolean; message?: string }>;
+}) {
+  const [mode, setMode] = React.useState<"amount" | "percent">("amount");
+  const [value, setValue] = React.useState("");
+  const [note, setNote] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+
+  React.useEffect(() => {
+    if (open) {
+      setMode("amount");
+      setValue("");
+      setNote("");
+      setError("");
+    }
+  }, [open]);
+
+  const num = Number(value) || 0;
+  const amount = mode === "percent" ? Math.round((student.feesTotal * num) / 100) : Math.round(num);
+  const newTotal = Math.max(0, student.feesTotal - amount);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (amount <= 0) return setError("Enter a discount amount.");
+    if (amount > student.feesTotal) return setError("Discount can't exceed the current fee total.");
+    setBusy(true);
+    setError("");
+    const res = await onApply(student.id, amount);
+    setBusy(false);
+    if (res.ok) onOpenChange(false);
+    else setError(res.message || "Couldn't apply the discount.");
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Give discount</DialogTitle>
+          <DialogDescription>Reduce {student.name}'s course fee. Records a discount transaction.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="flex items-center gap-1 rounded-xl border border-input bg-background/60 p-1">
+            {(["amount", "percent"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={cn(
+                  "relative flex-1 rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer",
+                  mode === m ? "text-white" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {mode === m && <motion.span layoutId="discount-mode" className="absolute inset-0 -z-10 rounded-lg bg-gradient-brand" transition={{ type: "spring", stiffness: 380, damping: 32 }} />}
+                {m === "amount" ? "By amount (₹)" : "By percent (%)"}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="disc-value">{mode === "amount" ? "Discount amount (₹)" : "Discount percent (%)"}</Label>
+            <Input id="disc-value" type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={mode === "amount" ? "e.g. 5000" : "e.g. 10"} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="disc-note">Reason (optional)</Label>
+            <Input id="disc-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Early-bird, sibling discount" />
+          </div>
+
+          <div className="rounded-xl border border-border bg-muted/40 p-3.5 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Discount</span>
+              <span className="font-semibold tabular-nums text-success">−{formatINR(amount)}</span>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between border-t border-border pt-1.5">
+              <span className="text-muted-foreground">New fee total</span>
+              <span className="font-semibold tabular-nums">{formatINR(student.feesTotal)} → {formatINR(newTotal)}</span>
+            </div>
+          </div>
+
+          {error && <p className="flex items-center gap-1.5 text-sm font-medium text-destructive"><AlertCircle className="size-4" /> {error}</p>}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" variant="gradient" disabled={busy || amount <= 0}>
+              {busy ? <><Loader2 className="size-4 animate-spin" /> Applying…</> : <><Percent className="size-4" /> Apply discount</>}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

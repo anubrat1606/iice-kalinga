@@ -43,3 +43,35 @@ export async function fetchFinance(): Promise<FinanceData> {
     outstanding: data.outstanding ?? [],
   };
 }
+
+export interface TxnInput {
+  studentId?: string;
+  studentName?: string;
+  course?: string;
+  amount: number;
+  type: string;
+  method: string;
+  status: string;
+  date?: string;
+  note?: string;
+}
+
+async function send(method: string, url: string, body?: unknown): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok === true, message: data.message };
+  } catch {
+    return { ok: false, message: "Network error." };
+  }
+}
+
+export const recordTransaction = (payload: TxnInput) => send("POST", "/api/admin/finance", payload);
+export const editTransaction = (id: string, payload: Partial<TxnInput>) =>
+  send("PATCH", `/api/admin/finance/${encodeURIComponent(id)}`, payload);
+export const deleteTransaction = (id: string) =>
+  send("DELETE", `/api/admin/finance/${encodeURIComponent(id)}`);

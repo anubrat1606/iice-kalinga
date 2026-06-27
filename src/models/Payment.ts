@@ -13,6 +13,8 @@ const PaymentSchema = new Schema(
     type: { type: String, enum: PAYMENT_TYPES, default: "payment", index: true },
     method: { type: String, default: "Razorpay" },
     status: { type: String, enum: PAYMENT_STATUSES, default: "pending", index: true },
+    date: { type: String }, // YYYY-MM-DD for manually-recorded (offline) transactions
+    note: { type: String },
     razorpayOrderId: { type: String },
     razorpayPaymentId: { type: String },
     receiptUrl: { type: String },

@@ -92,9 +92,31 @@ export async function sendEmail(
   }
 }
 
-export function adminWhatsAppNumbers(): string[] {
-  return env("ADMIN_WHATSAPP_NUMBERS")
+function csv(raw: string): string[] {
+  return raw
     .split(",")
     .map((n) => n.trim())
     .filter(Boolean);
+}
+
+export function adminWhatsAppNumbers(): string[] {
+  return csv(env("ADMIN_WHATSAPP_NUMBERS"));
+}
+
+/**
+ * Phone number(s) that receive SMS alerts for new inquiries/leads.
+ * Defaults to the institute hotline; override with ADMIN_NOTIFY_PHONES (CSV).
+ */
+export function adminNotifyPhones(): string[] {
+  const list = csv(env("ADMIN_NOTIFY_PHONES"));
+  return list.length ? list : ["7842548556"];
+}
+
+/**
+ * Email address(es) that receive email alerts for new inquiries/leads.
+ * Defaults to the admin inbox; override with ADMIN_NOTIFY_EMAILS (CSV).
+ */
+export function adminNotifyEmails(): string[] {
+  const list = csv(env("ADMIN_NOTIFY_EMAILS"));
+  return list.length ? list : ["anubrat2007@gmail.com"];
 }

@@ -152,10 +152,11 @@ export function StudentsManager() {
   };
   const detail = data.find((s) => s.id === detailId) ?? null;
 
-  const addStudent = (s: StudentRecord) => {
+  const addStudent = async (s: StudentRecord, password?: string) => {
     setData((prev) => [s, ...prev]);
     setAddOpen(false);
-    void createStudent(s);
+    await createStudent(s);
+    if (password) await setStudentCredentials(s.id, { email: s.email, password });
   };
 
   const importStudents = (rows: StudentRecord[]) => {
@@ -820,17 +821,46 @@ function AddStudentDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onAdd: (s: StudentRecord) => void;
+  onAdd: (s: StudentRecord, password?: string) => void;
 }) {
-  const [form, setForm] = React.useState({ name: "", email: "", phone: "", city: "", course: courses[0].title });
+  const firstCourse = courses[0];
+  const blank = () => ({
+    name: "",
+    email: "",
+    phone: "",
+    city: "",
+    course: firstCourse.title,
+    batch: batchesForCourseTitle(firstCourse.title)[0]?.id ?? "Unassigned",
+    feesTotal: String(firstCourse.fees ?? 50000),
+    discount: "0",
+    feesPaid: "0",
+    createLogin: false,
+    password: "",
+  });
+  const [form, setForm] = React.useState(blank);
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
     if (open) {
-      setForm({ name: "", email: "", phone: "", city: "", course: courses[0].title });
+      setForm(blank());
       setError("");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const batchOpts = batchesForCourseTitle(form.course);
+  const onCourse = (title: string) => {
+    const meta = courses.find((c) => c.title === title);
+    const opts = batchesForCourseTitle(title);
+    setForm((f) => ({ ...f, course: title, batch: opts[0]?.id ?? "Unassigned", feesTotal: String(meta?.fees ?? f.feesTotal) }));
+  };
+
+  const netTotal = Math.max(0, (Number(form.feesTotal) || 0) - (Number(form.discount) || 0));
+  const initialPaid = Math.min(netTotal, Number(form.feesPaid) || 0);
+  const balance = netTotal - initialPaid;
+
+  const selectCls =
+    "h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3.5 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -838,30 +868,36 @@ function AddStudentDialog({
       setError("Name and email are required.");
       return;
     }
-    const courseMeta = courses.find((c) => c.title === form.course);
-    onAdd({
-      id: `STU-${Math.floor(1000 + Math.random() * 8999)}`,
-      name: form.name.trim(),
-      email: form.email.trim(),
-      phone: form.phone.trim() || "—",
-      city: form.city.trim() || "—",
-      course: form.course,
-      batch: "Unassigned",
-      status: "active",
-      joined: "Today",
-      feesTotal: courseMeta?.fees ?? 50000,
-      feesPaid: 0,
-      attendance: 100,
-      courses: [form.course],
-    });
+    if (form.createLogin && form.password.trim().length < 8) {
+      setError("A login password must be at least 8 characters.");
+      return;
+    }
+    onAdd(
+      {
+        id: `STU-${Math.floor(1000 + Math.random() * 8999)}`,
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim() || "—",
+        city: form.city.trim() || "—",
+        course: form.course,
+        batch: form.batch,
+        status: "active",
+        joined: "Today",
+        feesTotal: netTotal,
+        feesPaid: initialPaid,
+        attendance: 100,
+        courses: [form.course],
+      },
+      form.createLogin ? form.password.trim() : undefined,
+    );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add a student</DialogTitle>
-          <DialogDescription>Enrol a new student. They'll be added as active immediately.</DialogDescription>
+          <DialogTitle>New enrolment</DialogTitle>
+          <DialogDescription>Admit a student, assign a batch and set their fee plan.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -882,24 +918,75 @@ function AddStudentDialog({
               <Input id="scity" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Bhubaneswar" />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="scourse">Course</Label>
-            <select
-              id="scourse"
-              value={form.course}
-              onChange={(e) => setForm({ ...form, course: e.target.value })}
-              className="h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3.5 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
-            >
-              {courses.map((c) => (
-                <option key={c.slug} value={c.title}>{c.title}</option>
-              ))}
-            </select>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="scourse">Course</Label>
+              <select id="scourse" value={form.course} onChange={(e) => onCourse(e.target.value)} className={selectCls}>
+                {courses.map((c) => (
+                  <option key={c.slug} value={c.title}>{c.title}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sbatch">Batch</Label>
+              <select id="sbatch" value={form.batch} onChange={(e) => setForm({ ...form, batch: e.target.value })} className={selectCls}>
+                {batchOpts.length === 0 && <option value="Unassigned">Unassigned</option>}
+                {batchOpts.map((b) => (
+                  <option key={b.id} value={b.id}>{b.shift} · {b.time}</option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          {/* Fee plan */}
+          <div className="rounded-xl border border-border bg-muted/30 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fee plan</p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="sfees">Course fee (₹)</Label>
+                <Input id="sfees" type="number" min={0} value={form.feesTotal} onChange={(e) => setForm({ ...form, feesTotal: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sdisc">Discount (₹)</Label>
+                <Input id="sdisc" type="number" min={0} value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="spaid">Paid now (₹)</Label>
+                <Input id="spaid" type="number" min={0} value={form.feesPaid} onChange={(e) => setForm({ ...form, feesPaid: e.target.value })} />
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm">
+              <span className="text-muted-foreground">Net payable: <span className="font-semibold text-foreground tabular-nums">{formatINR(netTotal)}</span></span>
+              <span className="text-muted-foreground">Balance after admission: <span className={cn("font-semibold tabular-nums", balance > 0 ? "text-warning" : "text-success")}>{formatINR(balance)}</span></span>
+            </div>
+          </div>
+
+          {/* Optional login */}
+          <div className="rounded-xl border border-border p-4">
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                checked={form.createLogin}
+                onChange={(e) => setForm({ ...form, createLogin: e.target.checked })}
+                className="size-4 rounded border-input accent-primary"
+              />
+              <span className="text-sm font-medium">Create a student login now</span>
+            </label>
+            {form.createLogin && (
+              <div className="mt-3 space-y-2">
+                <Label htmlFor="spass">Temporary password</Label>
+                <Input id="spass" type="text" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="min. 8 characters" />
+                <p className="text-xs text-muted-foreground">They sign in with <span className="font-medium">{form.email || "their email"}</span> and this password.</p>
+              </div>
+            )}
+          </div>
+
           {error && <p className="text-sm font-medium text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" variant="gradient">
-              <CheckCircle2 className="size-4" /> Add student
+              <CheckCircle2 className="size-4" /> Enrol student
             </Button>
           </DialogFooter>
         </form>

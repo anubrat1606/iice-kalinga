@@ -11,8 +11,7 @@ import {
   PopularityChart,
 } from "@/components/admin/charts";
 import { Button } from "@/components/ui/button";
-import { kpis, activityFeed } from "@/data/admin";
-import { leads } from "@/data/leads";
+import { getAdminOverview } from "@/lib/admin/metrics";
 import { formatINR, initials } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
@@ -22,8 +21,8 @@ const toneDot: Record<string, string> = {
   warning: "bg-warning",
 };
 
-export default function AdminDashboardPage() {
-  const recent = leads.slice(0, 5);
+export default async function AdminDashboardPage() {
+  const { kpis, activity: activityFeed, recentLeads: recent, coursePopularity, leadFunnel } = await getAdminOverview();
 
   return (
     <div className="space-y-6">
@@ -56,7 +55,7 @@ export default function AdminDashboardPage() {
         </ChartCard>
 
         <ChartCard title="Lead funnel" description="Admissions pipeline this quarter">
-          <FunnelChartView />
+          <FunnelChartView data={leadFunnel} />
         </ChartCard>
       </div>
 
@@ -77,7 +76,7 @@ export default function AdminDashboardPage() {
         </ChartCard>
 
         <ChartCard title="Course popularity" description="Enrollments by program">
-          <PopularityChart />
+          <PopularityChart data={coursePopularity} />
         </ChartCard>
       </div>
 

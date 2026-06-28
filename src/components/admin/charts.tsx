@@ -124,13 +124,13 @@ export function GrowthChart() {
   );
 }
 
-export function FunnelChartView() {
+export function FunnelChartView({ data = leadFunnel }: { data?: typeof leadFunnel } = {}) {
   const { axis } = useChartTheme();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <FunnelChart margin={{ top: 8, bottom: 8, left: 40, right: 96 }}>
         <Tooltip content={<TooltipCard formatter={(v: number) => formatNumber(v)} />} />
-        <Funnel dataKey="value" data={leadFunnel} nameKey="stage" isAnimationActive={false}>
+        <Funnel dataKey="value" data={data} nameKey="stage" isAnimationActive={false}>
           <LabelList position="right" fill={axis} stroke="none" dataKey="stage" fontSize={12} />
           <LabelList position="left" fill={axis} stroke="none" dataKey="value" fontSize={12} className="font-semibold" />
         </Funnel>
@@ -139,11 +139,11 @@ export function FunnelChartView() {
   );
 }
 
-export function PopularityChart() {
+export function PopularityChart({ data = coursePopularity }: { data?: { course: string; enrollments: number }[] } = {}) {
   const { axis, grid } = useChartTheme();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={coursePopularity} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }} barSize={18}>
+      <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }} barSize={18}>
         <defs>
           <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={INDIGO} />
@@ -155,7 +155,7 @@ export function PopularityChart() {
         <YAxis type="category" dataKey="course" tickLine={false} axisLine={false} tick={{ fill: axis, fontSize: 12 }} width={104} />
         <Tooltip content={<TooltipCard formatter={(v: number) => `${formatNumber(v)} learners`} />} cursor={{ fill: grid }} />
         <Bar dataKey="enrollments" name="Enrollments" radius={[6, 6, 6, 6]} fill="url(#bar)" isAnimationActive={false}>
-          {coursePopularity.map((_, i) => (
+          {data.map((_, i) => (
             <Cell key={i} />
           ))}
         </Bar>

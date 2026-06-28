@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { feePlan, payments as seedPayments, type PaymentItem } from "@/data/student";
 import { studentProfile } from "@/data/student-exams";
+import { downloadReceiptPDF } from "@/lib/receipt";
 import { formatINR, cn } from "@/lib/utils";
 
 type Status = "idle" | "processing" | "success";
@@ -48,34 +49,18 @@ const statusMeta: Record<string, { label: string; cls: string; icon: React.Compo
   upcoming: { label: "Upcoming", cls: "bg-muted text-muted-foreground", icon: CalendarClock },
 };
 
-function buildReceipt(p: PaymentItem, ctx: ReceiptCtx) {
-  return [
-    "IICE KALINGA — PAYMENT RECEIPT",
-    "================================",
-    `Receipt No:    ${p.receiptNo ?? "—"}`,
-    `Student:       ${ctx.studentName}`,
-    `Roll No:       ${ctx.roll}`,
-    `Course:        ${ctx.course}`,
-    `Particulars:   ${p.label}`,
-    `Amount Paid:   ${formatINR(p.amount)}`,
-    `Date:          ${p.date.replace(/^Due\s/, "")}`,
-    `Method:        ${p.method ?? "—"}`,
-    `Status:        PAID`,
-    "================================",
-    "Thank you for your payment.",
-  ].join("\n");
-}
-
 function downloadReceipt(p: PaymentItem, ctx: ReceiptCtx) {
-  const blob = new Blob([buildReceipt(p, ctx)], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${p.receiptNo ?? "receipt"}.txt`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return downloadReceiptPDF({
+    receiptNo: p.receiptNo ?? "RECEIPT",
+    studentName: ctx.studentName,
+    roll: ctx.roll,
+    course: ctx.course,
+    particulars: p.label,
+    amount: p.amount,
+    date: p.date.replace(/^Due\s/, ""),
+    method: p.method ?? "—",
+    status: "paid",
+  });
 }
 
 export function StudentPayments({ real }: { real?: StudentPaymentsData }) {

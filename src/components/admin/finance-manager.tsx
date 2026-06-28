@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Banknote,
   Clock,
+  Download,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -38,8 +39,16 @@ import {
 import { txnStatusMeta, txnTypeMeta, type Transaction, type TxnType } from "@/data/admin-finance";
 import { fetchFinance, recordTransaction, editTransaction, deleteTransaction, type FinanceData } from "@/lib/api/finance";
 import { fetchStudents } from "@/lib/api/students";
+import { downloadReceiptPDF } from "@/lib/receipt";
 import type { StudentRecord } from "@/data/admin-students";
 import { formatINR, initials, cn } from "@/lib/utils";
+
+const RECEIPT_PARTICULARS: Record<string, string> = {
+  payment: "Course fee payment",
+  refund: "Fee refund",
+  discount: "Fee discount",
+  scholarship: "Scholarship credit",
+};
 
 const METHODS = ["Cash", "Cheque", "Bank Transfer", "UPI", "Card", "Razorpay"];
 const TYPES: { value: TxnType; label: string }[] = [
@@ -116,6 +125,18 @@ export function FinanceManager() {
     await deleteTransaction(t.id);
     reload();
   };
+
+  const onReceipt = (t: Transaction) =>
+    downloadReceiptPDF({
+      receiptNo: t.id,
+      studentName: t.student,
+      course: t.course,
+      particulars: RECEIPT_PARTICULARS[t.type] ?? "Payment",
+      amount: t.amount,
+      date: t.date,
+      method: t.method,
+      status: t.status,
+    });
 
   return (
     <div className="space-y-6">
@@ -248,6 +269,7 @@ export function FinanceManager() {
                                 </button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => onReceipt(t)}><Download /> Receipt</DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => { setEditing(t); setDialogOpen(true); }}><Pencil /> Edit</DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem destructive onClick={() => onDelete(t)}><Trash2 /> Delete</DropdownMenuItem>

@@ -57,7 +57,14 @@ function useSaved() {
   return [saved, trigger] as const;
 }
 
-export function StudentSettings() {
+export interface StudentSettingsProfile {
+  name: string;
+  email: string;
+  phone: string;
+  roll: string;
+}
+
+export function StudentSettings({ profile }: { profile?: StudentSettingsProfile }) {
   return (
     <Tabs defaultValue="profile" className="space-y-6">
       <TabsList className="w-full max-w-xl">
@@ -67,7 +74,7 @@ export function StudentSettings() {
         <TabsTrigger value="appearance" className="flex-1">Appearance</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="profile"><ProfileTab /></TabsContent>
+      <TabsContent value="profile"><ProfileTab profile={profile} /></TabsContent>
       <TabsContent value="security"><SecurityTab /></TabsContent>
       <TabsContent value="notifications"><NotificationsTab /></TabsContent>
       <TabsContent value="appearance"><AppearanceTab /></TabsContent>
@@ -75,11 +82,12 @@ export function StudentSettings() {
   );
 }
 
-function ProfileTab() {
+function ProfileTab({ profile }: { profile?: StudentSettingsProfile }) {
+  const roll = profile?.roll ?? studentProfile.roll;
   const [form, setForm] = React.useState({
-    name: studentProfile.name,
-    email: studentProfile.email,
-    phone: "+91 98765 43210",
+    name: profile?.name ?? studentProfile.name,
+    email: profile?.email ?? studentProfile.email,
+    phone: profile?.phone || "+91 98765 43210",
     bio: "Aspiring full-stack developer. Currently building my capstone project.",
   });
   const [saved, save] = useSaved();
@@ -115,7 +123,7 @@ function ProfileTab() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="p-roll">Roll number</Label>
-          <Input id="p-roll" value={studentProfile.roll} readOnly className="font-mono text-sm text-muted-foreground" />
+          <Input id="p-roll" value={roll} readOnly className="font-mono text-sm text-muted-foreground" />
         </div>
         <div className="space-y-2">
           <Label htmlFor="p-email">Email</Label>

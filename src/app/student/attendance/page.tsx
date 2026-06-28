@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CalendarCheck, CheckCircle2, Clock, ShieldCheck, XCircle } from "lucide-react";
 import { PageHeading } from "@/components/portal/page-header";
 import { attendanceByCourse, attendanceLog, minAttendance } from "@/data/student";
+import { getSessionStudent } from "@/lib/student/session";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Attendance" };
@@ -12,12 +13,53 @@ const statusMeta: Record<string, { label: string; cls: string; dot: string; icon
   absent: { label: "Absent", cls: "bg-destructive/12 text-destructive", dot: "bg-destructive", icon: XCircle },
 };
 
-export default function StudentAttendancePage() {
-  const present = attendanceByCourse.reduce((s, c) => s + c.present, 0);
-  const total = attendanceByCourse.reduce((s, c) => s + c.total, 0);
-  const pct = Math.round((present / total) * 100);
+interface CourseRow { course: string; present: number; total: number; pct: number }
+interface LogRow { id: string; date: string; time: string; course: string; topic: string; status: string }
+
+export default async function StudentAttendancePage() {
+  const me = await getSessionStudent();
+
+  let byCourse: CourseRow[];
+  let log: LogRow[];
+  let present: number;
+  let total: number;
+  let pct: number;
+
+  if (me && me.attendanceRecords.length) {
+    const groups = new Map<string, { attended: number; total: number }>();
+    for (const r of me.attendanceRecords) {
+      const g = groups.get(r.course) ?? { attended: 0, total: 0 };
+      g.total += 1;
+      if (r.status === "present" || r.status === "late") g.attended += 1;
+      groups.set(r.course, g);
+    }
+    byCourse = [...groups.entries()].map(([course, g]) => ({
+      course,
+      present: g.attended,
+      total: g.total,
+      pct: g.total > 0 ? Math.round((g.attended / g.total) * 100) : 0,
+    }));
+    log = me.attendanceRecords.map((r, i) => ({
+      id: `${r.course}-${r.date}-${i}`,
+      date: r.date,
+      time: "",
+      course: r.course,
+      topic: "Class session",
+      status: r.status,
+    }));
+    total = me.attendanceRecords.length;
+    present = me.attendanceRecords.filter((r) => r.status === "present").length;
+    pct = me.attendance; // admin-tracked overall attendance is the headline figure
+  } else {
+    byCourse = attendanceByCourse;
+    log = attendanceLog;
+    present = attendanceByCourse.reduce((s, c) => s + c.present, 0);
+    total = attendanceByCourse.reduce((s, c) => s + c.total, 0);
+    pct = total > 0 ? Math.round((present / total) * 100) : 0;
+  }
+
   const inGoodStanding = pct >= minAttendance;
-  const lateCount = attendanceLog.filter((s) => s.status === "late").length;
+  const lateCount = log.filter((s) => s.status === "late").length;
 
   return (
     <div className="space-y-6">
@@ -52,7 +94,7 @@ export default function StudentAttendancePage() {
             </span>
           </div>
           <ul className="mt-5 space-y-5">
-            {attendanceByCourse.map((a) => (
+            {byCourse.map((a) => (
               <li key={a.course}>
                 <div className="flex items-center justify-between text-sm">
                   <span className="truncate pr-3 font-medium">{a.course}</span>
@@ -102,13 +144,13 @@ export default function StudentAttendancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {attendanceLog.map((s) => {
-                const meta = statusMeta[s.status];
+              {log.map((s) => {
+                const meta = statusMeta[s.status] ?? statusMeta.present;
                 return (
                   <tr key={s.id} className="transition-colors hover:bg-accent/40">
                     <td className="px-5 py-3.5">
                       <p className="font-medium">{s.date}</p>
-                      <p className="text-xs text-muted-foreground">{s.time}</p>
+                      {s.time && <p className="text-xs text-muted-foreground">{s.time}</p>}
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">{s.course}</td>
                     <td className="px-5 py-3.5">{s.topic}</td>

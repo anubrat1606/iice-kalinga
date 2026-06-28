@@ -20,25 +20,33 @@ import {
   payments,
   upcomingExams,
 } from "@/data/student";
+import { getSessionStudent } from "@/lib/student/session";
 import { formatINR, cn } from "@/lib/utils";
 
-export default function StudentDashboardPage() {
+export default async function StudentDashboardPage() {
+  const me = await getSessionStudent();
+  const firstName = me?.name?.split(" ")[0] ?? "Ishaan";
+  const realAttendance = me?.attendance ?? overallAttendance;
   const featured = enrolledCourses[0];
   const avgProgress = Math.round(
     enrolledCourses.reduce((s, c) => s + c.progress, 0) / enrolledCourses.length,
   );
-  const due = payments.find((p) => p.status === "due");
+  const due = me
+    ? me.feesTotal - me.feesPaid > 0
+      ? { amount: me.feesTotal - me.feesPaid, label: `${me.course} · outstanding balance` }
+      : null
+    : payments.find((p) => p.status === "due");
 
   const stats = [
     { icon: BookOpen, label: "Enrolled courses", value: String(enrolledCourses.length) },
     { icon: TrendingUp, label: "Avg. progress", value: `${avgProgress}%` },
-    { icon: CalendarCheck, label: "Attendance", value: `${overallAttendance}%` },
+    { icon: CalendarCheck, label: "Attendance", value: `${realAttendance}%` },
     { icon: GraduationCap, label: "Upcoming exams", value: String(upcomingExams.length) },
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeading title="Welcome back, Ishaan 👋" description="Pick up right where you left off.">
+      <PageHeading title={`Welcome back, ${firstName} 👋`} description="Pick up right where you left off.">
         <Button asChild variant="gradient" className="h-10">
           <Link href={`/student/courses/${featured.slug}`}>
             <PlayCircle className="size-4" /> Resume learning
@@ -136,7 +144,7 @@ export default function StudentDashboardPage() {
           <div className="card-surface p-5">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-semibold tracking-tight">Attendance</h3>
-              <AttendanceRing value={overallAttendance} />
+              <AttendanceRing value={realAttendance} />
             </div>
             <ul className="mt-4 space-y-3">
               {attendanceByCourse.map((a) => (

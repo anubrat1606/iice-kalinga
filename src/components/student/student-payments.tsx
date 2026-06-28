@@ -26,20 +26,36 @@ import { formatINR, cn } from "@/lib/utils";
 
 type Status = "idle" | "processing" | "success";
 
+/** Real fee data for the logged-in student; falls back to demo content when absent. */
+export interface StudentPaymentsData {
+  course: string;
+  studentName: string;
+  roll: string;
+  feesTotal: number;
+  feesPaid: number;
+  items: PaymentItem[];
+}
+
+interface ReceiptCtx {
+  studentName: string;
+  roll: string;
+  course: string;
+}
+
 const statusMeta: Record<string, { label: string; cls: string; icon: React.ComponentType<{ className?: string }> }> = {
   paid: { label: "Paid", cls: "bg-success/12 text-success", icon: CheckCircle2 },
   due: { label: "Due", cls: "bg-warning/15 text-warning", icon: Clock },
   upcoming: { label: "Upcoming", cls: "bg-muted text-muted-foreground", icon: CalendarClock },
 };
 
-function buildReceipt(p: PaymentItem) {
+function buildReceipt(p: PaymentItem, ctx: ReceiptCtx) {
   return [
     "IICE KALINGA — PAYMENT RECEIPT",
     "================================",
-    `Receipt No:    ${p.receiptNo}`,
-    `Student:       ${studentProfile.name}`,
-    `Roll No:       ${studentProfile.roll}`,
-    `Course:        ${feePlan.course}`,
+    `Receipt No:    ${p.receiptNo ?? "—"}`,
+    `Student:       ${ctx.studentName}`,
+    `Roll No:       ${ctx.roll}`,
+    `Course:        ${ctx.course}`,
     `Particulars:   ${p.label}`,
     `Amount Paid:   ${formatINR(p.amount)}`,
     `Date:          ${p.date.replace(/^Due\s/, "")}`,
@@ -50,8 +66,8 @@ function buildReceipt(p: PaymentItem) {
   ].join("\n");
 }
 
-function downloadReceipt(p: PaymentItem) {
-  const blob = new Blob([buildReceipt(p)], { type: "text/plain;charset=utf-8" });
+function downloadReceipt(p: PaymentItem, ctx: ReceiptCtx) {
+  const blob = new Blob([buildReceipt(p, ctx)], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -62,14 +78,20 @@ function downloadReceipt(p: PaymentItem) {
   URL.revokeObjectURL(url);
 }
 
-export function StudentPayments() {
-  const [items, setItems] = React.useState<PaymentItem[]>(seedPayments);
+export function StudentPayments({ real }: { real?: StudentPaymentsData }) {
+  const ctx: ReceiptCtx = {
+    studentName: real?.studentName ?? studentProfile.name,
+    roll: real?.roll ?? studentProfile.roll,
+    course: real?.course ?? feePlan.course,
+  };
+
+  const [items, setItems] = React.useState<PaymentItem[]>(real?.items ?? seedPayments);
   const [active, setActive] = React.useState<PaymentItem | null>(null);
 
-  const total = items.reduce((s, p) => s + p.amount, 0);
+  const total = real ? real.feesTotal : items.reduce((s, p) => s + p.amount, 0);
   const paid = items.filter((p) => p.status === "paid").reduce((s, p) => s + p.amount, 0);
   const balance = total - paid;
-  const paidPct = Math.round((paid / total) * 100);
+  const paidPct = total > 0 ? Math.round((paid / total) * 100) : 0;
 
   const markPaid = (id: string, receiptNo: string) => {
     const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -91,7 +113,7 @@ export function StudentPayments() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-semibold tracking-tight">Fee plan</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">{feePlan.course}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{ctx.course}</p>
           </div>
           <span className="text-sm font-semibold tabular-nums text-muted-foreground">
             {paidPct}% cleared
@@ -137,7 +159,7 @@ export function StudentPayments() {
                 <span className="font-display text-base font-semibold tabular-nums">{formatINR(p.amount)}</span>
                 <div className="flex w-full justify-end sm:w-auto">
                   {p.status === "paid" ? (
-                    <Button variant="outline" size="sm" onClick={() => downloadReceipt(p)}>
+                    <Button variant="outline" size="sm" onClick={() => downloadReceipt(p, ctx)}>
                       <Download className="size-4" /> Receipt
                     </Button>
                   ) : p.status === "due" ? (
@@ -160,17 +182,19 @@ export function StudentPayments() {
         <ShieldCheck className="size-3.5 text-success" /> Payments are processed securely via Razorpay · UPI, cards & net-banking
       </p>
 
-      <PayDialog item={active} onClose={() => setActive(null)} onPaid={markPaid} />
+      <PayDialog item={active} ctx={ctx} onClose={() => setActive(null)} onPaid={markPaid} />
     </div>
   );
 }
 
 function PayDialog({
   item,
+  ctx,
   onClose,
   onPaid,
 }: {
   item: PaymentItem | null;
+  ctx: ReceiptCtx;
   onClose: () => void;
   onPaid: (id: string, receiptNo: string) => void;
 }) {
@@ -222,7 +246,7 @@ function PayDialog({
               <Row label="Method" value={receipt.method!} />
             </div>
             <div className="flex w-full flex-col gap-2.5 sm:flex-row">
-              <Button variant="outline" className="flex-1" onClick={() => downloadReceipt(receipt)}>
+              <Button variant="outline" className="flex-1" onClick={() => downloadReceipt(receipt, ctx)}>
                 <Download className="size-4" /> Download receipt
               </Button>
               <Button variant="gradient" className="flex-1" onClick={onClose}>
@@ -245,9 +269,9 @@ function PayDialog({
             </div>
 
             <div className="space-y-2.5 rounded-xl border border-border bg-background/50 p-4 text-sm">
-              <Row label="Student" value={studentProfile.name} />
-              <Row label="Roll No" value={studentProfile.roll} mono />
-              <Row label="Course" value={feePlan.course} />
+              <Row label="Student" value={ctx.studentName} />
+              <Row label="Roll No" value={ctx.roll} mono />
+              <Row label="Course" value={ctx.course} />
             </div>
 
             <Button variant="gradient" size="lg" onClick={pay} disabled={status === "processing"} className="w-full">

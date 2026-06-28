@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   FileBarChart,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   ScrollText,
   Settings,
@@ -61,6 +62,7 @@ export const adminNav: AdminNavSection[] = [
   {
     label: "System",
     items: [
+      { title: "Staff & Access", href: "/admin/staff", icon: KeyRound, ready: true },
       { title: "Security", href: "/admin/security", icon: ShieldCheck, ready: true },
       { title: "Settings", href: "/admin/settings", icon: Settings, ready: true },
     ],

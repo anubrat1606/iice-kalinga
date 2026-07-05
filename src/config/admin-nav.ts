@@ -1,7 +1,9 @@
 import {
   Award,
   Banknote,
+  BellRing,
   BookOpen,
+  Megaphone,
   CalendarCheck,
   ClipboardCheck,
   FileBarChart,
@@ -55,6 +57,8 @@ export const adminNav: AdminNavSection[] = [
     label: "Operations",
     items: [
       { title: "Finance", href: "/admin/finance", icon: Banknote, ready: true },
+      { title: "Alerts", href: "/admin/alerts", icon: BellRing, ready: true },
+      { title: "Announcements", href: "/admin/broadcast", icon: Megaphone, ready: true },
       { title: "Reports", href: "/admin/reports", icon: FileBarChart, ready: true },
       { title: "Audit Logs", href: "/admin/audit", icon: ScrollText, ready: true },
     ],

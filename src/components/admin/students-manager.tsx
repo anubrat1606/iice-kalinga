@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   Ban,
+  CalendarClock,
   CheckCircle2,
   FileSpreadsheet,
   GraduationCap,
@@ -14,6 +15,7 @@ import {
   MoreHorizontal,
   Pencil,
   Percent,
+  Plus,
   RotateCcw,
   Save,
   Search,
@@ -49,11 +51,13 @@ import {
   studentStatusMeta,
   type StudentRecord,
   type StudentStatus,
+  type Installment,
 } from "@/data/admin-students";
 import { courses } from "@/data/courses";
 import { batchesForCourseTitle } from "@/data/programs";
 import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent, editStudent, setStudentCredentials } from "@/lib/api/students";
 import { recordTransaction } from "@/lib/api/finance";
+import { resplitPendingInstallments } from "@/lib/finance";
 import { isEmail } from "@/lib/validation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatINR, initials, cn } from "@/lib/utils";
@@ -64,6 +68,8 @@ export function StudentsManager() {
   const [query, setQuery] = React.useState("");
   useQueryParamInit(setQuery);
   const [filter, setFilter] = React.useState<StudentStatus | "all">("all");
+  const [courseFilter, setCourseFilter] = React.useState<string>("all");
+  const [batchFilter, setBatchFilter] = React.useState<string>("all");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [detailOpen, setDetailOpen] = React.useState(false);
@@ -94,15 +100,17 @@ export function StudentsManager() {
     const q = query.trim().toLowerCase();
     return data.filter((s) => {
       const mStatus = filter === "all" || s.status === filter;
+      const mCourse = courseFilter === "all" || s.course === courseFilter;
+      const mBatch = batchFilter === "all" || s.batch.toLowerCase().includes(batchFilter.toLowerCase());
       const mQuery =
         !q ||
         s.name.toLowerCase().includes(q) ||
         s.email.toLowerCase().includes(q) ||
         s.course.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q);
-      return mStatus && mQuery;
+      return mStatus && mCourse && mBatch && mQuery;
     });
-  }, [data, query, filter]);
+  }, [data, query, filter, courseFilter, batchFilter]);
 
   const stats = React.useMemo(() => {
     const active = data.filter((s) => s.status === "active").length;
@@ -174,9 +182,23 @@ export function StudentsManager() {
     return setStudentCredentials(id, payload);
   };
   const applyDiscount = (id: string, amount: number) => {
-    setData((prev) => prev.map((s) => (s.id === id ? { ...s, feesTotal: Math.max(0, s.feesTotal - amount) } : s)));
+    setData((prev) =>
+      prev.map((s) => {
+        if (s.id !== id) return s;
+        const feesTotal = Math.max(0, s.feesTotal - amount);
+        const outstanding = Math.max(0, feesTotal - s.feesPaid);
+        const installments = s.installments?.length
+          ? resplitPendingInstallments(s.installments, outstanding)
+          : s.installments;
+        return { ...s, feesTotal, installments };
+      }),
+    );
     return recordTransaction({ studentId: id, amount, type: "discount", method: "Adjustment", status: "success" });
   };
+  const applyInstallments = (id: string, installments: Installment[], feesPaid?: number) =>
+    setData((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, installments, ...(feesPaid != null ? { feesPaid } : {}) } : s)),
+    );
 
   const filters: Array<{ key: StudentStatus | "all"; label: string }> = [
     { key: "all", label: "All" },
@@ -241,6 +263,39 @@ export function StudentsManager() {
             <UserPlus className="size-4" /> Add student
           </Button>
         </div>
+      </div>
+
+      {/* Course + Batch filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={courseFilter}
+          onChange={(e) => { setCourseFilter(e.target.value); setBatchFilter("all"); }}
+          className="h-9 rounded-xl border border-input bg-background/60 px-3 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+          aria-label="Filter by course"
+        >
+          <option value="all">All courses</option>
+          {courses.map((c) => <option key={c.slug} value={c.title}>{c.stream} — {c.title}</option>)}
+        </select>
+        <select
+          value={batchFilter}
+          onChange={(e) => setBatchFilter(e.target.value)}
+          className="h-9 rounded-xl border border-input bg-background/60 px-3 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+          aria-label="Filter by batch"
+        >
+          <option value="all">Morning & Afternoon</option>
+          <option value="morning">Morning only</option>
+          <option value="afternoon">Afternoon only</option>
+        </select>
+        {(courseFilter !== "all" || batchFilter !== "all") && (
+          <button
+            type="button"
+            onClick={() => { setCourseFilter("all"); setBatchFilter("all"); }}
+            className="text-xs text-muted-foreground underline-offset-2 hover:underline cursor-pointer"
+          >
+            Clear filters
+          </button>
+        )}
+        <span className="ml-auto text-xs text-muted-foreground">{filtered.length} student{filtered.length !== 1 ? "s" : ""}</span>
       </div>
 
       {/* Bulk bar */}
@@ -392,7 +447,7 @@ export function StudentsManager() {
         )}
       </div>
 
-      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} onDiscount={applyDiscount} />
+      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} onDiscount={applyDiscount} onInstallments={applyInstallments} />
       <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} />
       <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} />
     </div>
@@ -407,6 +462,7 @@ function StudentDetail({
   onEdit,
   onCredentials,
   onDiscount,
+  onInstallments,
 }: {
   student: StudentRecord | null;
   open: boolean;
@@ -415,6 +471,7 @@ function StudentDetail({
   onEdit: (id: string, fields: Partial<StudentRecord>) => Promise<{ ok: boolean; message?: string }>;
   onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
   onDiscount: (id: string, amount: number) => Promise<{ ok: boolean; message?: string }>;
+  onInstallments: (id: string, installments: Installment[], feesPaid?: number) => void;
 }) {
   const [discountOpen, setDiscountOpen] = React.useState(false);
   if (!student) return null;
@@ -428,12 +485,6 @@ function StudentDetail({
     { label: "Batch", value: student.batch },
     { label: "Joined", value: student.joined },
     { label: "Attendance", value: `${student.attendance}%` },
-  ];
-
-  const payments = [
-    { label: "Installment 1", amount: Math.round(student.feesTotal * 0.33), status: student.feesPaid > 0 ? "paid" : "due" },
-    { label: "Installment 2", amount: Math.round(student.feesTotal * 0.33), status: student.feesPaid > student.feesTotal * 0.5 ? "paid" : "due" },
-    { label: "Installment 3", amount: student.feesTotal - 2 * Math.round(student.feesTotal * 0.33), status: student.feesPaid >= student.feesTotal ? "paid" : "due" },
   ];
 
   const exams = [
@@ -515,27 +566,19 @@ function StudentDetail({
 
             <TabsContent value="payments">
               <div className="rounded-xl border border-border bg-background/50 p-4">
-                <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Fees collected</span>
                   <span className="font-semibold tabular-nums">
                     {formatINR(student.feesPaid)} <span className="text-muted-foreground">/ {formatINR(student.feesTotal)}</span>
                   </span>
                 </div>
-                <ul className="mt-3 space-y-2.5">
-                  {payments.map((p) => (
-                    <li key={p.label} className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">{p.label}</span>
-                      <span className="flex items-center gap-2">
-                        <span className="tabular-nums">{formatINR(p.amount)}</span>
-                        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", p.status === "paid" ? "bg-success/12 text-success" : "bg-warning/15 text-warning")}>
-                          {p.status === "paid" ? "Paid" : "Due"}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {due > 0 && <p className="mt-3 text-xs text-warning">Outstanding balance: {formatINR(due)}</p>}
+                {due > 0 && <p className="mt-2 text-xs text-warning">Outstanding balance: {formatINR(due)}</p>}
               </div>
+
+              <div className="mt-3">
+                <InstallmentsPanel student={student} onInstallments={onInstallments} />
+              </div>
+
               <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setDiscountOpen(true)}>
                 <Percent className="size-4" /> Give discount
               </Button>
@@ -566,6 +609,142 @@ function StudentDetail({
     </Sheet>
     <DiscountDialog open={discountOpen} onOpenChange={setDiscountOpen} student={student} onApply={onDiscount} />
     </>
+  );
+}
+
+function InstallmentsPanel({
+  student,
+  onInstallments,
+}: {
+  student: StudentRecord;
+  onInstallments: (id: string, installments: Installment[], feesPaid?: number) => void;
+}) {
+  const plan = student.installments ?? [];
+  const due = Math.max(0, student.feesTotal - student.feesPaid);
+  const [count, setCount] = React.useState(3);
+  const [intervalDays, setIntervalDays] = React.useState(30);
+  const [startDate, setStartDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = React.useState<string>("");
+  const [error, setError] = React.useState("");
+
+  const api = async (method: string, body?: unknown) => {
+    const res = await fetch(`/api/admin/students/${encodeURIComponent(student.id)}/installments`, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return res.json().catch(() => ({ ok: false, message: "Request failed." }));
+  };
+
+  const generate = async () => {
+    setError("");
+    setBusy("generate");
+    const r = await api("POST", { count, intervalDays, startDate });
+    setBusy("");
+    if (r.ok) onInstallments(student.id, r.installments);
+    else setError(r.message || "Could not create plan.");
+  };
+
+  const markPaid = async (id: string) => {
+    setError("");
+    setBusy(id);
+    const r = await api("PATCH", { installmentId: id, method: "Cash" });
+    setBusy("");
+    if (r.ok) onInstallments(student.id, r.installments, r.feesPaid);
+    else setError(r.message || "Could not record payment.");
+  };
+
+  const clear = async () => {
+    setError("");
+    setBusy("clear");
+    const r = await api("DELETE");
+    setBusy("");
+    if (r.ok) onInstallments(student.id, []);
+    else setError(r.message || "Could not clear plan.");
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-background/50 p-4">
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          <CalendarClock className="size-4 text-primary" /> Installment plan
+        </span>
+        {plan.length > 0 && (
+          <button onClick={clear} disabled={!!busy} className="text-xs text-muted-foreground transition-colors hover:text-destructive">
+            {busy === "clear" ? "Clearing…" : "Clear plan"}
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-destructive">
+          <AlertCircle className="size-3.5" /> {error}
+        </p>
+      )}
+
+      {plan.length === 0 ? (
+        due <= 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No outstanding balance to schedule.</p>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Split the outstanding <span className="font-medium text-foreground">{formatINR(due)}</span> into equal installments.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-1">
+                <span className="text-[0.65rem] text-muted-foreground">Count</span>
+                <select value={count} onChange={(e) => setCount(Number(e.target.value))} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm">
+                  {[2, 3, 4, 6, 12].map((n) => (
+                    <option key={n} value={n}>{n}×</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[0.65rem] text-muted-foreground">Every (days)</span>
+                <select value={intervalDays} onChange={(e) => setIntervalDays(Number(e.target.value))} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm">
+                  {[15, 30, 45, 60, 90].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[0.65rem] text-muted-foreground">First due</span>
+                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="h-9 px-2 text-sm" />
+              </label>
+            </div>
+            <Button variant="gradient" size="sm" className="w-full" onClick={generate} disabled={!!busy}>
+              {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+              Create {count}-part plan
+            </Button>
+          </div>
+        )
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {plan.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{p.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  {p.status === "paid" ? `Paid ${p.paidDate}` : `Due ${p.dueDate || "—"}`}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="tabular-nums font-medium">{formatINR(p.amount)}</span>
+                {p.status === "paid" ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-success/12 px-2 py-0.5 text-xs font-medium text-success">
+                    <CheckCircle2 className="size-3" /> Paid
+                  </span>
+                ) : (
+                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => markPaid(p.id)} disabled={!!busy}>
+                    {busy === p.id ? <Loader2 className="size-3.5 animate-spin" /> : "Mark paid"}
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -915,7 +1094,7 @@ function AddStudentDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="scity">City</Label>
-              <Input id="scity" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Bhubaneswar" />
+              <Input id="scity" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Bhilai" />
             </div>
           </div>
 
@@ -1005,7 +1184,7 @@ interface ParsedRow {
 }
 
 const SAMPLE_CSV = `name,email,phone,city,course
-Ritika Sahoo,ritika.sahoo@email.com,9876500011,Bhubaneswar,Full-Stack Web Development
+Ritika Sahoo,ritika.sahoo@email.com,9876500011,Bhilai,Full-Stack Web Development
 Abhijit Mohanty,abhijit.m@email.com,9876500012,Cuttack,UI/UX & Product Design
 Sneha Das,sneha.das@email.com,9876500013,Puri,Digital Marketing & Growth
 Invalid Row,not-an-email,,,`;
@@ -1103,7 +1282,7 @@ function ImportStudentsDialog({
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={"name,email,phone,city,course\nAnanya Mishra,ananya@email.com,9876543210,Bhubaneswar,Full-Stack Web Development"}
+            placeholder={"name,email,phone,city,course\nAnanya Mishra,ananya@email.com,9876543210,Bhilai,Full-Stack Web Development"}
             spellCheck={false}
             className="h-32 w-full resize-none rounded-xl border border-input bg-background/60 p-3.5 font-mono text-xs leading-relaxed focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
           />

@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     "LMS",
     "certifications",
     "placements",
-    "Bhubaneswar",
+    "Bhilai",
   ],
   authors: [{ name: siteConfig.name }],
   openGraph: {
@@ -45,7 +45,13 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
   },
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/favicon.ico" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "48x48" },
+    ],
+    apple: "/icon-192.png",
+  },
 };
 
 export const viewport: Viewport = {

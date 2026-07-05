@@ -30,6 +30,7 @@ export interface SessionStudent {
   feesPaid: number;
   payments: StudentPayment[];
   attendanceRecords: StudentAttendanceRecord[];
+  installments: { id: string; label: string; amount: number; dueDate: string; status: string; paidDate?: string }[];
 }
 
 /**
@@ -81,6 +82,14 @@ export async function getSessionStudent(): Promise<SessionStudent | null> {
       course: a.course || "",
       date: a.date ? new Date(a.date).toISOString().slice(0, 10) : "",
       status: a.status || "present",
+    })),
+    installments: ((student.installments as any[]) || []).map((i) => ({
+      id: String(i.id ?? ""),
+      label: i.label || "",
+      amount: i.amount || 0,
+      dueDate: i.dueDate || "",
+      status: i.status || "pending",
+      paidDate: i.paidDate,
     })),
   };
 }

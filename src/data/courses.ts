@@ -1,130 +1,299 @@
+export type CourseStream = "CVRU" | "IICE";
+
 export type CourseCategory =
-  | "Technology"
-  | "Design"
-  | "Business"
-  | "Data & AI"
-  | "Finance"
-  | "Healthcare";
+  | "University Programs"
+  | "Programming & Development"
+  | "Accounting & Office"
+  | "Designing & DTP"
+  | "Certification";
 
 export interface Course {
   slug: string;
   title: string;
+  stream: CourseStream;
   category: CourseCategory;
   summary: string;
   durationMonths: number;
   fees: number;
   level: "Beginner" | "Intermediate" | "Advanced";
-  rating: number;
-  learners: number;
-  thumbnail: string;
-  outcomes: string[];
   popular?: boolean;
   trending?: boolean;
 }
 
 export const courses: Course[] = [
+  // ── CVRU University Programs ────────────────────────────────────────────────
   {
-    slug: "full-stack-web-development",
-    title: "Full-Stack Web Development",
-    category: "Technology",
+    slug: "dca",
+    title: "DCA – Diploma in Computer Applications",
+    stream: "CVRU",
+    category: "University Programs",
     summary:
-      "Master modern web engineering — React, Next.js, Node, and databases — by shipping production-grade products.",
-    durationMonths: 6,
-    fees: 64000,
-    level: "Intermediate",
-    rating: 4.9,
-    learners: 1280,
-    thumbnail:
-      "https://images.unsplash.com/photo-1517180102446-f3ece451e9d8?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["Build 6 real apps", "Deploy on cloud", "Crack frontend & backend interviews"],
+      "One-year CVRU-affiliated diploma covering fundamentals of computing, office tools, programming basics and internet applications.",
+    durationMonths: 12,
+    fees: 18000,
+    level: "Beginner",
     popular: true,
     trending: true,
   },
   {
-    slug: "data-science-machine-learning",
-    title: "Data Science & Machine Learning",
-    category: "Data & AI",
+    slug: "pgdca",
+    title: "PGDCA – PG Diploma in Computer Applications",
+    stream: "CVRU",
+    category: "University Programs",
     summary:
-      "From Python and statistics to deep learning — become a job-ready data scientist with hands-on projects.",
-    durationMonths: 8,
-    fees: 82000,
-    level: "Advanced",
-    rating: 4.8,
-    learners: 940,
-    thumbnail:
-      "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["10+ ML projects", "Kaggle competitions", "MLOps fundamentals"],
+      "Post-graduate level CVRU diploma for graduates who want in-depth knowledge of software development, DBMS and networking.",
+    durationMonths: 12,
+    fees: 22000,
+    level: "Intermediate",
     popular: true,
   },
   {
-    slug: "ui-ux-product-design",
-    title: "UI/UX & Product Design",
-    category: "Design",
+    slug: "bca",
+    title: "BCA – Bachelor of Computer Applications",
+    stream: "CVRU",
+    category: "University Programs",
     summary:
-      "Design delightful products end-to-end — research, wireframes, Figma systems, and polished prototypes.",
-    durationMonths: 5,
-    fees: 48000,
+      "Three-year CVRU degree covering programming, data structures, web development, DBMS and software engineering.",
+    durationMonths: 36,
+    fees: 35000,
+    level: "Intermediate",
+    popular: true,
+  },
+  {
+    slug: "msc-it",
+    title: "M.Sc. IT – Master of Science in Information Technology",
+    stream: "CVRU",
+    category: "University Programs",
+    summary:
+      "Two-year CVRU master's programme with advanced coursework in AI, networking, cloud computing and project work.",
+    durationMonths: 24,
+    fees: 40000,
+    level: "Advanced",
+  },
+
+  // ── IICE Programming & Development ─────────────────────────────────────────
+  {
+    slug: "c-programming",
+    title: "C Programming",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Structured programming fundamentals — variables, loops, functions, arrays and file handling in C.",
+    durationMonths: 3,
+    fees: 4500,
     level: "Beginner",
-    rating: 4.9,
-    learners: 760,
-    thumbnail:
-      "https://images.unsplash.com/photo-1561070791-2526d30994b5?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["Portfolio of 5 case studies", "Design systems", "Usability testing"],
+  },
+  {
+    slug: "cpp-programming",
+    title: "C++ Programming",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Object-oriented programming with C++: classes, inheritance, polymorphism and STL.",
+    durationMonths: 3,
+    fees: 4500,
+    level: "Beginner",
+  },
+  {
+    slug: "python-programming",
+    title: "Python Programming",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Python from basics to scripting, file operations, modules and an intro to data manipulation.",
+    durationMonths: 3,
+    fees: 5000,
+    level: "Beginner",
     trending: true,
   },
   {
-    slug: "digital-marketing-growth",
-    title: "Digital Marketing & Growth",
-    category: "Business",
-    summary:
-      "Performance marketing, SEO, content, and analytics — drive measurable growth for brands that scale.",
-    durationMonths: 4,
-    fees: 36000,
+    slug: "java-programming",
+    title: "Java Programming",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Core Java — OOP, exception handling, collections, JDBC and multi-threading.",
+    durationMonths: 3,
+    fees: 5000,
+    level: "Intermediate",
+  },
+  {
+    slug: "web-development",
+    title: "Web Development",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Build responsive websites using HTML, CSS and JavaScript from scratch.",
+    durationMonths: 3,
+    fees: 6000,
     level: "Beginner",
-    rating: 4.7,
-    learners: 1120,
-    thumbnail:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["Run live ad campaigns", "Google & Meta certified prep", "Growth analytics"],
+    popular: true,
+    trending: true,
+  },
+  {
+    slug: "database-sql",
+    title: "Database Management – SQL",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Relational database concepts, SQL queries, joins, views and stored procedures.",
+    durationMonths: 2,
+    fees: 3500,
+    level: "Beginner",
+  },
+  {
+    slug: "advanced-programming",
+    title: "Advanced Programming Certification",
+    stream: "IICE",
+    category: "Programming & Development",
+    summary: "Intensive 6-month track covering Python, Java, web tech and a capstone project.",
+    durationMonths: 6,
+    fees: 12000,
+    level: "Advanced",
+    popular: true,
+  },
+
+  // ── IICE Accounting & Office ────────────────────────────────────────────────
+  {
+    slug: "tally-gst",
+    title: "Tally with GST",
+    stream: "IICE",
+    category: "Accounting & Office",
+    summary: "Master Tally Prime for accounting, inventory and complete GST filing and compliance.",
+    durationMonths: 3,
+    fees: 5500,
+    level: "Beginner",
+    popular: true,
+    trending: true,
+  },
+  {
+    slug: "computer-accounting",
+    title: "Computer Accounting",
+    stream: "IICE",
+    category: "Accounting & Office",
+    summary: "Computerised accounting principles using spreadsheets and accounting software.",
+    durationMonths: 3,
+    fees: 4500,
+    level: "Beginner",
+  },
+  {
+    slug: "ms-office",
+    title: "MS Office Professional Training",
+    stream: "IICE",
+    category: "Accounting & Office",
+    summary: "Word, Excel, PowerPoint and Outlook — practical office productivity skills.",
+    durationMonths: 2,
+    fees: 3000,
+    level: "Beginner",
     popular: true,
   },
   {
-    slug: "cloud-devops-engineering",
-    title: "Cloud & DevOps Engineering",
-    category: "Technology",
-    summary:
-      "Containers, CI/CD, Kubernetes, and AWS — operate reliable systems the way modern teams do.",
-    durationMonths: 6,
-    fees: 72000,
-    level: "Advanced",
-    rating: 4.8,
-    learners: 540,
-    thumbnail:
-      "https://images.unsplash.com/photo-1667372393119-3d4c48d07fc9?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["AWS certification prep", "Production pipelines", "Infra as code"],
+    slug: "business-documentation",
+    title: "Business Documentation",
+    stream: "IICE",
+    category: "Accounting & Office",
+    summary: "Professional letter drafting, reports, proposals and official correspondence.",
+    durationMonths: 2,
+    fees: 2500,
+    level: "Beginner",
+  },
+
+  // ── IICE Designing & DTP ────────────────────────────────────────────────────
+  {
+    slug: "dtp",
+    title: "Desktop Publishing – DTP",
+    stream: "IICE",
+    category: "Designing & DTP",
+    summary: "Layout and print design using PageMaker and InDesign for newspapers, brochures and books.",
+    durationMonths: 3,
+    fees: 5000,
+    level: "Beginner",
   },
   {
-    slug: "financial-analytics-fintech",
-    title: "Financial Analytics & Fintech",
-    category: "Finance",
-    summary:
-      "Blend finance with data — modelling, valuation, and analytics tooling for the fintech era.",
-    durationMonths: 5,
-    fees: 58000,
+    slug: "photoshop",
+    title: "Adobe Photoshop",
+    stream: "IICE",
+    category: "Designing & DTP",
+    summary: "Photo editing, retouching, compositing and digital art creation in Photoshop.",
+    durationMonths: 2,
+    fees: 4000,
+    level: "Beginner",
+    popular: true,
+  },
+  {
+    slug: "coreldraw",
+    title: "CorelDRAW",
+    stream: "IICE",
+    category: "Designing & DTP",
+    summary: "Vector illustration, logo design and print layouts using CorelDRAW.",
+    durationMonths: 2,
+    fees: 4000,
+    level: "Beginner",
+  },
+  {
+    slug: "graphic-designing",
+    title: "Graphic Designing Fundamentals",
+    stream: "IICE",
+    category: "Designing & DTP",
+    summary: "Design principles, colour theory, typography and brand identity creation.",
+    durationMonths: 3,
+    fees: 6000,
+    level: "Beginner",
+    trending: true,
+  },
+
+  // ── IICE Certification ──────────────────────────────────────────────────────
+  {
+    slug: "basic-computer",
+    title: "Basic Computer Certification",
+    stream: "IICE",
+    category: "Certification",
+    summary: "Introductory computer literacy — hardware, Windows, internet basics and typing.",
+    durationMonths: 1,
+    fees: 2000,
+    level: "Beginner",
+    popular: true,
+  },
+  {
+    slug: "advanced-computer",
+    title: "Advanced Computer Certification",
+    stream: "IICE",
+    category: "Certification",
+    summary: "Builds on basics with advanced Excel, internet tools and digital communication.",
+    durationMonths: 2,
+    fees: 3500,
     level: "Intermediate",
-    rating: 4.7,
-    learners: 410,
-    thumbnail:
-      "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=1200&q=80",
-    outcomes: ["Financial modelling", "Excel & Power BI", "Fintech case studies"],
+  },
+  {
+    slug: "professional-it",
+    title: "Professional IT Certification",
+    stream: "IICE",
+    category: "Certification",
+    summary: "Comprehensive 3-month program for IT fundamentals, networking and technical support.",
+    durationMonths: 3,
+    fees: 7000,
+    level: "Intermediate",
+  },
+  {
+    slug: "skill-development",
+    title: "Short-Term Skill Development",
+    stream: "IICE",
+    category: "Certification",
+    summary: "Fast-track 1-month course tailored to specific digital or office skills.",
+    durationMonths: 1,
+    fees: 1500,
+    level: "Beginner",
   },
 ];
 
 export const courseCategories: CourseCategory[] = [
-  "Technology",
-  "Data & AI",
-  "Design",
-  "Business",
-  "Finance",
-  "Healthcare",
+  "University Programs",
+  "Programming & Development",
+  "Accounting & Office",
+  "Designing & DTP",
+  "Certification",
 ];
+
+export const courseStreams: CourseStream[] = ["CVRU", "IICE"];
+
+export function coursesByStream(stream: CourseStream) {
+  return courses.filter((c) => c.stream === stream);
+}
+
+export function coursesByCategory(category: CourseCategory) {
+  return courses.filter((c) => c.category === category);
+}

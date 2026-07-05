@@ -4,6 +4,7 @@ import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { signActionToken } from "@/lib/auth/tokens";
 import { sendEmail } from "@/lib/notifications";
 import { verifyEmailEmail } from "@/lib/email/templates";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,15 @@ async function issueVerification(email: string, origin: string): Promise<string 
 }
 
 export async function POST(req: Request) {
+  // Throttle sign-ups: 5 / 15 min / IP (prevents mass account creation).
+  const limited = rateLimit(`register:${clientIp(req)}`, 5, 15 * 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { ok: false, message: "Too many sign-up attempts. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } },
+    );
+  }
+
   let body: Record<string, string>;
   try {
     body = await req.json();

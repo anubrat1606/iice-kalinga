@@ -8,9 +8,9 @@ export interface Branch {
 }
 
 export const branchesSeed: Branch[] = [
-  { id: "br-1", name: "Bhubaneswar Campus", city: "Bhubaneswar", address: "Plot 21, Saheed Nagar, Odisha 751007", students: 2840, isPrimary: true },
-  { id: "br-2", name: "Cuttack Centre", city: "Cuttack", address: "College Square, Cuttack, Odisha 753003", students: 1120, isPrimary: false },
-  { id: "br-3", name: "Berhampur Centre", city: "Berhampur", address: "Gandhi Nagar, Berhampur, Odisha 760001", students: 860, isPrimary: false },
+  { id: "br-1", name: "Bhilai Main Campus", city: "Bhilai", address: "Shastri Chowk, Near Bus Stand, Bhilai, Chhattisgarh 490006", students: 2840, isPrimary: true },
+  { id: "br-2", name: "Durg Centre", city: "Durg", address: "Station Road, Durg, Chhattisgarh 491001", students: 1120, isPrimary: false },
+  { id: "br-3", name: "Raipur Centre", city: "Raipur", address: "Pandri, Raipur, Chhattisgarh 492004", students: 860, isPrimary: false },
 ];
 
 export const notificationEvents = [

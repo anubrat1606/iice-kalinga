@@ -4,8 +4,8 @@ function normalize(raw: any): AdminCourse {
   return {
     id: raw.id ?? raw.slug ?? String(raw._id ?? ""),
     title: raw.title ?? "",
+    stream: raw.stream ?? "IICE",
     category: raw.category ?? "",
-    thumbnail: raw.thumbnail ?? "",
     fees: raw.fees ?? 0,
     durationMonths: raw.durationMonths ?? 1,
     enrollments: raw.enrollments ?? 0,

@@ -7,6 +7,8 @@ import {
   CalendarCheck,
   CheckCircle2,
   Clock,
+  HelpCircle,
+  ListChecks,
   MapPin,
   MoreHorizontal,
   Plus,
@@ -18,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +45,7 @@ import {
   type ExamStatus,
 } from "@/data/admin-exams";
 import { courses } from "@/data/courses";
+import { courseStreams } from "@/data/courses";
 import { fetchExams, createExam, publishExam, deleteExam } from "@/lib/api/exams";
 import { Skeleton } from "@/components/ui/skeleton";
 import { initials, cn } from "@/lib/utils";
@@ -255,6 +260,15 @@ export function ExamsManager() {
   );
 }
 
+interface Question {
+  id: string;
+  type: "MCQ" | "Short" | "Long";
+  text: string;
+  options?: string[];
+  answer?: string;
+  marks: number;
+}
+
 function ExamResultsDrawer({
   exam,
   open,
@@ -266,6 +280,11 @@ function ExamResultsDrawer({
   onOpenChange: (v: boolean) => void;
   onPublish: (id: string) => void;
 }) {
+  const [questions, setQuestions] = React.useState<Question[]>([]);
+  const [qForm, setQForm] = React.useState({ type: "MCQ" as Question["type"], text: "", opt1: "", opt2: "", opt3: "", opt4: "", answer: "", marks: "5" });
+  const [qError, setQError] = React.useState("");
+  const [resultOverrides, setResultOverrides] = React.useState<Record<string, string>>({});
+
   if (!exam) return null;
   const meta = examStatusMeta[exam.status];
   const avg = Math.round(sampleResults.reduce((s, r) => s + r.marks, 0) / sampleResults.length);
@@ -275,12 +294,29 @@ function ExamResultsDrawer({
     { label: "Mode", value: exam.mode },
     { label: "Duration", value: `${exam.durationMins} min` },
     { label: "Total marks", value: String(exam.totalMarks) },
-    { label: "Class average", value: `${avg}/${exam.totalMarks}` },
+    { label: "Class avg", value: `${avg}/${exam.totalMarks}` },
   ];
+
+  const addQuestion = () => {
+    if (!qForm.text.trim()) { setQError("Question text is required."); return; }
+    const q: Question = {
+      id: `q-${Date.now()}`,
+      type: qForm.type,
+      text: qForm.text.trim(),
+      marks: Number(qForm.marks) || 1,
+      answer: qForm.answer.trim() || undefined,
+      options: qForm.type === "MCQ"
+        ? [qForm.opt1, qForm.opt2, qForm.opt3, qForm.opt4].filter(Boolean)
+        : undefined,
+    };
+    setQuestions((prev) => [...prev, q]);
+    setQForm({ type: "MCQ", text: "", opt1: "", opt2: "", opt3: "", opt4: "", answer: "", marks: "5" });
+    setQError("");
+  };
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
         <SheetHeader className="space-y-3">
           <div className="pr-8">
             <SheetTitle>{exam.title}</SheetTitle>
@@ -303,44 +339,163 @@ function ExamResultsDrawer({
           </div>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Results · {exam.registrations} registered</h3>
-            <span className="text-xs text-muted-foreground">Showing {sampleResults.length}</span>
-          </div>
-          <table className="mt-3 w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="py-2 font-medium">Student</th>
-                <th className="py-2 text-right font-medium">Marks</th>
-                <th className="py-2 text-right font-medium">Grade</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {sampleResults.map((r) => (
-                <tr key={r.roll}>
-                  <td className="py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="inline-flex size-7 items-center justify-center rounded-full bg-gradient-brand text-[0.65rem] font-semibold text-white">{initials(r.name)}</span>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">{r.name}</p>
-                        <p className="font-mono text-xs text-muted-foreground">{r.roll}</p>
+        <Tabs defaultValue="results" className="flex flex-1 flex-col overflow-hidden">
+          <TabsList className="mx-6 mt-4 grid grid-cols-2">
+            <TabsTrigger value="results"><ListChecks className="size-4" /> Results</TabsTrigger>
+            <TabsTrigger value="questions"><HelpCircle className="size-4" /> Question Bank</TabsTrigger>
+          </TabsList>
+
+          {/* Results tab */}
+          <TabsContent value="results" className="mt-0 flex-1 overflow-y-auto p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Results · {exam.registrations} registered</h3>
+              <span className="text-xs text-muted-foreground">Showing {sampleResults.length}</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Edit marks directly to override.</p>
+            <table className="mt-3 w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="py-2 font-medium">Student</th>
+                  <th className="py-2 text-right font-medium">Marks</th>
+                  <th className="py-2 text-right font-medium">Grade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {sampleResults.map((r) => {
+                  const override = resultOverrides[r.roll];
+                  const displayMarks = override !== undefined ? Number(override) : r.marks;
+                  const grade = displayMarks >= 90 ? "A+" : displayMarks >= 75 ? "A" : displayMarks >= 60 ? "B+" : displayMarks >= 50 ? "B" : displayMarks >= 40 ? "C" : "F";
+                  return (
+                    <tr key={r.roll}>
+                      <td className="py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex size-7 items-center justify-center rounded-full bg-gradient-brand text-[0.65rem] font-semibold text-white">{initials(r.name)}</span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{r.name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{r.roll}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <input
+                          type="number"
+                          value={override !== undefined ? override : r.marks}
+                          min={0}
+                          max={exam.totalMarks}
+                          onChange={(e) => setResultOverrides((prev) => ({ ...prev, [r.roll]: e.target.value }))}
+                          className="w-16 rounded-lg border border-input bg-background/60 px-2 py-1 text-right text-sm font-medium tabular-nums focus:border-primary/60 focus:outline-none"
+                          aria-label={`Marks for ${r.name}`}
+                        />
+                        <span className="ml-1 text-xs text-muted-foreground">/{exam.totalMarks}</span>
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", displayMarks >= 40 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
+                          {grade}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TabsContent>
+
+          {/* Question bank tab */}
+          <TabsContent value="questions" className="mt-0 flex-1 overflow-y-auto p-6 space-y-6">
+            {/* Add question form */}
+            <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-3">
+              <p className="text-sm font-semibold">Add a question</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="qtype">Type</Label>
+                  <select
+                    id="qtype"
+                    value={qForm.type}
+                    onChange={(e) => setQForm({ ...qForm, type: e.target.value as Question["type"] })}
+                    className="h-9 w-full appearance-none rounded-xl border border-input bg-background/60 px-3 text-sm focus-visible:outline-none"
+                  >
+                    <option value="MCQ">MCQ</option>
+                    <option value="Short">Short Answer</option>
+                    <option value="Long">Long Answer</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="qmarks">Marks</Label>
+                  <Input id="qmarks" type="number" value={qForm.marks} onChange={(e) => setQForm({ ...qForm, marks: e.target.value })} className="h-9" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="qtext">Question</Label>
+                <Textarea id="qtext" value={qForm.text} onChange={(e) => setQForm({ ...qForm, text: e.target.value })} placeholder="Enter the question…" className="min-h-[72px]" />
+              </div>
+              {qForm.type === "MCQ" && (
+                <div className="grid grid-cols-2 gap-2">
+                  {(["opt1", "opt2", "opt3", "opt4"] as const).map((k, i) => (
+                    <Input key={k} value={qForm[k]} onChange={(e) => setQForm({ ...qForm, [k]: e.target.value })} placeholder={`Option ${i + 1}`} className="h-9" />
+                  ))}
+                  <div className="col-span-2 space-y-1.5">
+                    <Label htmlFor="qanswer">Correct answer</Label>
+                    <Input id="qanswer" value={qForm.answer} onChange={(e) => setQForm({ ...qForm, answer: e.target.value })} placeholder="e.g. Option 2 or exact answer text" className="h-9" />
+                  </div>
+                </div>
+              )}
+              {qForm.type === "Short" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="qanswer">Model answer (optional)</Label>
+                  <Input id="qanswer" value={qForm.answer} onChange={(e) => setQForm({ ...qForm, answer: e.target.value })} placeholder="Expected answer…" className="h-9" />
+                </div>
+              )}
+              {qError && <p className="text-sm text-destructive">{qError}</p>}
+              <Button size="sm" variant="gradient" onClick={addQuestion}>
+                <Plus className="size-4" /> Add question
+              </Button>
+            </div>
+
+            {/* Question list */}
+            {questions.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground">
+                No questions yet. Add the first question above.
+              </div>
+            ) : (
+              <ol className="space-y-3">
+                {questions.map((q, i) => (
+                  <li key={q.id} className="rounded-xl border border-border bg-background/50 p-4">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-bold text-primary">{i + 1}</span>
+                      <div className="flex-1 space-y-1.5">
+                        <p className="text-sm font-medium">{q.text}</p>
+                        {q.options && (
+                          <ul className="ml-2 space-y-0.5">
+                            {q.options.map((o, oi) => (
+                              <li key={oi} className={cn("text-xs text-muted-foreground", o === q.answer && "font-semibold text-success")}>
+                                {String.fromCharCode(65 + oi)}. {o}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {q.answer && q.type !== "MCQ" && (
+                          <p className="text-xs text-muted-foreground">Answer: <span className="font-medium text-foreground">{q.answer}</span></p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">{q.marks}m</span>
+                        <span className="rounded-full bg-primary/12 px-1.5 py-0.5 text-[0.6rem] font-semibold text-primary">{q.type}</span>
+                        <button
+                          type="button"
+                          onClick={() => setQuestions((prev) => prev.filter((x) => x.id !== q.id))}
+                          className="inline-flex size-6 items-center justify-center rounded text-destructive hover:bg-destructive/10 cursor-pointer"
+                          aria-label="Remove question"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
                       </div>
                     </div>
-                  </td>
-                  <td className="py-2.5 text-right font-medium tabular-nums">
-                    {r.marks}/{exam.totalMarks}
-                  </td>
-                  <td className="py-2.5 text-right">
-                    <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", r.marks >= 50 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
-                      {r.grade}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </TabsContent>
+        </Tabs>
 
         <div className="border-t border-border p-4">
           {exam.status === "published" ? (

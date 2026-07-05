@@ -175,7 +175,7 @@ export function InquiryForm() {
             id="city"
             value={form.city}
             autoComplete="address-level2"
-            placeholder="e.g. Bhubaneswar"
+            placeholder="e.g. Bhilai"
             onChange={(e) => update("city", e.target.value)}
             onBlur={() => blur("city")}
             aria-invalid={!!(touched.city && errors.city)}

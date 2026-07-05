@@ -9,11 +9,13 @@ import {
   Wrench,
 } from "lucide-react";
 
+// NOTE: Placeholder figures — update with IICE Kalinga's real, verifiable
+// numbers before launch. "Courses offered" (23) reflects the live catalogue.
 export const heroStats = [
-  { label: "Students trained", value: 12500, suffix: "+" },
-  { label: "Placement rate", value: 94, suffix: "%" },
-  { label: "Hiring partners", value: 180, suffix: "+" },
-  { label: "Expert mentors", value: 60, suffix: "+" },
+  { label: "Students trained", value: 1500, suffix: "+" },
+  { label: "Courses offered", value: 23, suffix: "" },
+  { label: "Years of training", value: 10, suffix: "+" },
+  { label: "Expert faculty", value: 12, suffix: "+" },
 ];
 
 export const trustedBy = [
@@ -46,7 +48,7 @@ export const whyChooseUs = [
     icon: BriefcaseBusiness,
     title: "Placement Support",
     description:
-      "Dedicated placement cell, mock interviews, and 180+ hiring partners actively recruiting our learners.",
+      "Dedicated placement cell, mock interviews, and a growing network of hiring partners actively recruiting our learners.",
     accent: "from-sky-500/20 to-sky-500/0",
   },
   {
@@ -147,7 +149,7 @@ export const faqs = [
   {
     question: "How does placement support work?",
     answer:
-      "Our dedicated placement cell offers resume reviews, mock interviews, and direct introductions to 180+ hiring partners actively recruiting from our learner pool.",
+      "Our dedicated placement cell offers resume reviews, mock interviews, and direct introductions to a growing network of hiring partners actively recruiting from our learner pool.",
   },
   {
     question: "What are the payment options?",

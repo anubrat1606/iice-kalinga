@@ -10,7 +10,7 @@ export const siteConfig = {
     email: "admissions@iicekalinga.edu.in",
     phone: "+91 98765 43210",
     whatsapp: "+91 98765 43210",
-    address: "Plot 21, Saheed Nagar, Bhubaneswar, Odisha 751007",
+    address: "Shastri Chowk, Near Bus Stand, Bhilai, Chhattisgarh 490006",
     hours: "Mon – Sat · 9:00 AM – 7:00 PM",
   },
   social: {

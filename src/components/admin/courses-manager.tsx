@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useQueryParamInit } from "@/lib/use-query-param";
-import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
@@ -197,10 +196,9 @@ export function CoursesManager() {
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                 className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-soft"
               >
-                <div className="relative aspect-[16/10] overflow-hidden">
-                  <Image src={c.thumbnail} alt={c.title} fill sizes="(max-width:768px) 100vw, 33vw" className={cn("object-cover transition-transform duration-700 ease-out-expo group-hover:scale-105", c.status === "archived" && "grayscale")} />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  <span className={cn("absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-xs font-medium backdrop-blur", meta.badge)}>{meta.label}</span>
+                <div className={cn("relative flex h-24 items-center justify-center overflow-hidden", c.stream === "CVRU" ? "bg-gradient-to-br from-[#16357F] to-[#2451b3]" : "bg-gradient-to-br from-[#C8161C] to-[#e8353d]", c.status === "archived" && "grayscale opacity-60")}>
+                  <span className="font-black text-3xl tracking-widest text-white/20 select-none">{c.stream ?? "IICE"}</span>
+                  <span className={cn("absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-xs font-medium", meta.badge)}>{meta.label}</span>
                   <div className="absolute right-2 top-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -307,8 +305,8 @@ function CourseDialog({
     onSave({
       id: course?.id ?? form.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       title: form.title.trim(),
+      stream: course?.stream ?? "IICE",
       category: form.category,
-      thumbnail: course?.thumbnail ?? "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
       fees: Number(form.fees) || 0,
       durationMonths: Number(form.durationMonths) || 1,
       enrollments: course?.enrollments ?? 0,

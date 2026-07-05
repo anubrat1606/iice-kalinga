@@ -16,6 +16,10 @@ export interface VerifyResult {
   course?: string;
   amount?: number;
   paidAt?: string;
+  credentialsIssued?: boolean;
+  studentId?: string;
+  password?: string;
+  duplicate?: boolean;
   message?: string;
 }
 
@@ -36,6 +40,8 @@ export async function verifyPayment(payload: {
   demo?: boolean;
   name?: string;
   email?: string;
+  phone?: string;
+  city?: string;
 }): Promise<VerifyResult> {
   const res = await fetch("/api/payments/verify", {
     method: "POST",

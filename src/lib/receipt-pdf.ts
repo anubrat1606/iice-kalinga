@@ -1,0 +1,62 @@
+import { formatINR } from "@/lib/utils";
+import type { ReceiptData } from "@/lib/receipt";
+
+const BRAND: [number, number, number] = [109, 92, 240];
+const INK: [number, number, number] = [15, 23, 42];
+const MUTE: [number, number, number] = [130, 130, 140];
+
+/**
+ * Server-side twin of {@link import("@/lib/receipt").downloadReceiptPDF}.
+ * Renders the same branded A4 receipt but returns a Buffer instead of triggering
+ * a browser download — so it can be attached to an email from an API route.
+ */
+export async function generateReceiptBuffer(r: ReceiptData): Promise<Buffer> {
+  const { jsPDF } = await import("jspdf");
+  const autoTable = (await import("jspdf-autotable")).default;
+  const { drawBrandHeader } = await import("@/lib/receipt-brand");
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+
+  drawBrandHeader(doc, W, r.receiptNo, r.date);
+
+  const rows: [string, string][] = [
+    ["Student", r.studentName],
+    ...(r.roll ? ([["Roll / Student ID", r.roll]] as [string, string][]) : []),
+    ["Course", r.course],
+    ["Particulars", r.particulars],
+    ["Payment Method", r.method || "—"],
+    ["Status", (r.status || "PAID").toUpperCase()],
+  ];
+  autoTable(doc, {
+    startY: 44,
+    body: rows,
+    theme: "plain",
+    styles: { fontSize: 10, cellPadding: 3, textColor: INK },
+    columnStyles: { 0: { textColor: MUTE, cellWidth: 55 }, 1: { fontStyle: "bold" } },
+    margin: { left: 14, right: 14 },
+  });
+
+  const afterTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 90;
+  const boxY = afterTable + 8;
+  doc.setFillColor(246, 245, 252);
+  doc.setDrawColor(...BRAND);
+  doc.roundedRect(14, boxY, W - 28, 22, 3, 3, "FD");
+  doc.setTextColor(...MUTE);
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.text("Amount Paid", 22, boxY + 9);
+  doc.setTextColor(...INK);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(20);
+  doc.text(formatINR(r.amount), W - 22, boxY + 14, { align: "right" });
+
+  const footY = boxY + 38;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTE);
+  doc.text("Thank you for your payment.", 14, footY);
+  doc.text("This is a computer-generated receipt and does not require a signature.", 14, footY + 5);
+  doc.text("For queries, contact accounts@iicekalinga.edu.in", 14, footY + 10);
+
+  return Buffer.from(doc.output("arraybuffer"));
+}

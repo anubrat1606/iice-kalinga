@@ -5,8 +5,8 @@ export type CourseStatus = "published" | "draft" | "archived";
 export interface AdminCourse {
   id: string;
   title: string;
+  stream: string;
   category: string;
-  thumbnail: string;
   fees: number;
   durationMonths: number;
   enrollments: number;
@@ -19,34 +19,21 @@ export const courseStatusMeta: Record<CourseStatus, { label: string; badge: stri
   archived: { label: "Archived", badge: "bg-muted text-muted-foreground" },
 };
 
-export const adminCourses: AdminCourse[] = [
-  ...courses.map((c, i) => ({
-    id: c.slug,
-    title: c.title,
-    category: c.category,
-    thumbnail: c.thumbnail,
-    fees: c.fees,
-    durationMonths: c.durationMonths,
-    enrollments: c.learners,
-    status: (i === courses.length - 1 ? "draft" : "published") as CourseStatus,
-  })),
-  {
-    id: "intro-python-2024",
-    title: "Intro to Python (2024)",
-    category: "Technology",
-    thumbnail: "https://images.unsplash.com/photo-1526379095098-d400fd0bf935?auto=format&fit=crop&w=1200&q=80",
-    fees: 18000,
-    durationMonths: 2,
-    enrollments: 320,
-    status: "archived",
-  },
-];
+export const adminCourses: AdminCourse[] = courses.map((c, i) => ({
+  id: c.slug,
+  title: c.title,
+  stream: c.stream,
+  category: c.category,
+  fees: c.fees,
+  durationMonths: c.durationMonths,
+  enrollments: 0,
+  status: (i >= courses.length - 2 ? "draft" : "published") as CourseStatus,
+}));
 
 export const courseCategoryOptions = [
-  "Technology",
-  "Data & AI",
-  "Design",
-  "Business",
-  "Finance",
-  "Healthcare",
+  "University Programs",
+  "Programming & Development",
+  "Accounting & Office",
+  "Designing & DTP",
+  "Certification",
 ];

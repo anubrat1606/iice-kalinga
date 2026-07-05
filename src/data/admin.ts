@@ -47,18 +47,18 @@ export const leadFunnel = [
 ];
 
 export const coursePopularity = [
-  { course: "Full-Stack Dev", enrollments: 1280 },
-  { course: "Data Science", enrollments: 940 },
-  { course: "Digital Marketing", enrollments: 1120 },
-  { course: "UI/UX Design", enrollments: 760 },
-  { course: "Cloud & DevOps", enrollments: 540 },
+  { course: "DCA", enrollments: 1280 },
+  { course: "PGDCA", enrollments: 940 },
+  { course: "Tally with GST", enrollments: 1120 },
+  { course: "Web Development", enrollments: 760 },
+  { course: "Python Programming", enrollments: 540 },
   { course: "Fintech", enrollments: 410 },
 ];
 
 export const activityFeed = [
   { id: "a1", actor: "Priyanka (Counselor)", action: "converted lead", target: "Rahul Jena", tone: "success", at: "8 minutes ago" },
-  { id: "a2", actor: "Razorpay", action: "payment received", target: "₹64,000 · Full-Stack Dev", tone: "success", at: "26 minutes ago" },
-  { id: "a3", actor: "System", action: "new inquiry from", target: "Bhubaneswar", tone: "info", at: "1 hour ago" },
+  { id: "a2", actor: "Razorpay", action: "payment received", target: "₹64,000 · DCA", tone: "success", at: "26 minutes ago" },
+  { id: "a3", actor: "System", action: "new inquiry from", target: "Bhilai", tone: "info", at: "1 hour ago" },
   { id: "a4", actor: "Dr. Meera Nair", action: "published results for", target: "DS Module 4", tone: "info", at: "2 hours ago" },
   { id: "a5", actor: "Admin", action: "archived course", target: "Intro to Python (2024)", tone: "warning", at: "5 hours ago" },
   { id: "a6", actor: "Sandeep (Finance)", action: "approved scholarship", target: "₹12,000 · M. Das", tone: "success", at: "Yesterday" },

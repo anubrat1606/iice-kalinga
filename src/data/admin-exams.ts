@@ -22,12 +22,12 @@ export const examStatusMeta: Record<ExamStatus, { label: string; badge: string; 
 };
 
 export const exams: ExamRow[] = [
-  { id: "EX-2026-061", title: "Module 6 Assessment", course: "Full-Stack Web Development", date: "22 Jun 2026", time: "10:00 AM", mode: "Online", durationMins: 90, totalMarks: 100, fee: 500, registrations: 48, status: "scheduled" },
-  { id: "EX-2026-058", title: "Design Critique", course: "UI/UX & Product Design", date: "28 Jun 2026", time: "2:00 PM", mode: "On-campus", durationMins: 120, totalMarks: 100, fee: 0, registrations: 31, status: "scheduled" },
-  { id: "EX-2026-052", title: "Module 4 Assessment", course: "Data Science & ML", date: "10 Jun 2026", time: "11:00 AM", mode: "Online", durationMins: 90, totalMarks: 100, fee: 500, registrations: 42, status: "completed" },
-  { id: "EX-2026-049", title: "Final Examination", course: "Cloud & DevOps Engineering", date: "05 Jun 2026", time: "10:00 AM", mode: "On-campus", durationMins: 180, totalMarks: 150, fee: 750, registrations: 27, status: "published" },
-  { id: "EX-2026-047", title: "Quiz 3 — Campaigns", course: "Digital Marketing & Growth", date: "19 Jun 2026", time: "4:00 PM", mode: "Online", durationMins: 45, totalMarks: 50, fee: 0, registrations: 56, status: "ongoing" },
-  { id: "EX-2026-040", title: "Midterm", course: "Financial Analytics & Fintech", date: "16 Jun 2026", time: "10:30 AM", mode: "On-campus", durationMins: 120, totalMarks: 100, fee: 500, registrations: 19, status: "completed" },
+  { id: "EX-2026-061", title: "Semester 1 Assessment", course: "DCA – Diploma in Computer Applications", date: "22 Jun 2026", time: "10:00 AM", mode: "On-campus", durationMins: 90, totalMarks: 100, fee: 500, registrations: 48, status: "scheduled" },
+  { id: "EX-2026-058", title: "Module 4 Assessment", course: "PGDCA – PG Diploma in Computer Applications", date: "28 Jun 2026", time: "2:00 PM", mode: "On-campus", durationMins: 120, totalMarks: 100, fee: 500, registrations: 31, status: "scheduled" },
+  { id: "EX-2026-052", title: "Python Programming Test", course: "Python Programming", date: "10 Jun 2026", time: "11:00 AM", mode: "Online", durationMins: 60, totalMarks: 100, fee: 0, registrations: 42, status: "completed" },
+  { id: "EX-2026-049", title: "Final Examination", course: "BCA – Bachelor of Computer Applications", date: "05 Jun 2026", time: "10:00 AM", mode: "On-campus", durationMins: 180, totalMarks: 150, fee: 750, registrations: 27, status: "published" },
+  { id: "EX-2026-047", title: "Tally Practical Test", course: "Tally with GST", date: "19 Jun 2026", time: "4:00 PM", mode: "On-campus", durationMins: 60, totalMarks: 50, fee: 0, registrations: 56, status: "ongoing" },
+  { id: "EX-2026-040", title: "Midterm Assessment", course: "Web Development", date: "16 Jun 2026", time: "10:30 AM", mode: "Online", durationMins: 90, totalMarks: 100, fee: 300, registrations: 19, status: "completed" },
 ];
 
 export interface ExamResult {

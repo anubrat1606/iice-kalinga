@@ -65,10 +65,17 @@ export async function sendSMS(to: string, body: string): Promise<SendResult> {
   }
 }
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
+
 export async function sendEmail(
   to: string,
   subject: string,
   html: string,
+  attachments?: EmailAttachment[],
 ): Promise<SendResult> {
   // Env-guarded: with no SMTP_* configured this resolves to { skipped: true } so
   // local/demo flows stay non-blocking. The moment SMTP creds exist it sends for real.
@@ -85,7 +92,13 @@ export async function sendEmail(
       secure: port === 465,
       auth: { user, pass: env("SMTP_PASSWORD") },
     });
-    await transport.sendMail({ from: env("EMAIL_FROM") || user, to, subject, html });
+    await transport.sendMail({
+      from: env("EMAIL_FROM") || user,
+      to,
+      subject,
+      html,
+      attachments: attachments?.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
+    });
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message };

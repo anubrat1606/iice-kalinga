@@ -23,26 +23,11 @@ const MUTE: [number, number, number] = [130, 130, 140];
 export async function downloadReceiptPDF(r: ReceiptData) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
+  const { drawBrandHeader } = await import("@/lib/receipt-brand");
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
 
-  // Header band
-  doc.setFillColor(...BRAND);
-  doc.rect(0, 0, W, 32, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.text("IICE Kalinga", 14, 16);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text("Institute of Excellence · Bhubaneswar, Odisha", 14, 23);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text("PAYMENT RECEIPT", W - 14, 15, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text(`Receipt No: ${r.receiptNo}`, W - 14, 22, { align: "right" });
-  doc.text(`Date: ${r.date || "—"}`, W - 14, 27, { align: "right" });
+  drawBrandHeader(doc, W, r.receiptNo, r.date);
 
   // Details table
   const rows: [string, string][] = [

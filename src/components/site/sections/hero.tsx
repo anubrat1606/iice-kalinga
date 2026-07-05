@@ -136,7 +136,7 @@ export function Hero() {
                 ))}
                 <span className="ml-1 font-semibold">4.9/5</span>
               </div>
-              <p className="text-muted-foreground">from 12,500+ learners</p>
+              <p className="text-muted-foreground">loved by students across Bhilai &amp; Durg</p>
             </div>
           </motion.div>
         </div>

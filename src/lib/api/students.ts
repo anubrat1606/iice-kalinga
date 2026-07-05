@@ -15,6 +15,17 @@ function normalize(raw: any): StudentRecord {
     feesPaid: raw.feesPaid ?? 0,
     attendance: raw.attendance ?? 0,
     courses: Array.isArray(raw.courses) ? raw.courses : [],
+    installments: Array.isArray(raw.installments)
+      ? raw.installments.map((i: any) => ({
+          id: String(i.id ?? i._id ?? ""),
+          label: i.label ?? "",
+          amount: i.amount ?? 0,
+          dueDate: i.dueDate ?? "",
+          status: i.status === "paid" ? "paid" : "pending",
+          paidDate: i.paidDate,
+          paymentId: i.paymentId,
+        }))
+      : [],
   };
 }
 

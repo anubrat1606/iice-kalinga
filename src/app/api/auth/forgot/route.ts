@@ -4,12 +4,19 @@ import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { signActionToken } from "@/lib/auth/tokens";
 import { sendEmail } from "@/lib/notifications";
 import { resetPasswordEmail } from "@/lib/email/templates";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 const GENERIC = "If an account exists for that email, a reset link is on its way.";
 
 export async function POST(req: Request) {
+  // Throttle reset-email requests: 5 / 15 min / IP (prevents email bombing).
+  const limited = rateLimit(`forgot:${clientIp(req)}`, 5, 15 * 60 * 1000);
+  if (!limited.ok) {
+    return NextResponse.json({ ok: true, message: GENERIC }, { status: 200 });
+  }
+
   let body: { email?: string };
   try {
     body = await req.json();

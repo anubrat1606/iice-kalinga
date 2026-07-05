@@ -9,6 +9,7 @@ export const AUDIT_ACTIONS = [
   "payment",
   "login",
   "export",
+  "notify",
 ] as const;
 
 const AuditLogSchema = new Schema(

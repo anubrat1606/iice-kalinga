@@ -26,6 +26,7 @@ const CourseSchema = new Schema(
   {
     slug: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
+    stream: { type: String, enum: ["CVRU", "IICE"], default: "IICE", index: true },
     category: { type: String, index: true },
     description: { type: String },
     thumbnail: { type: String },

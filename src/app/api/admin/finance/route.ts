@@ -3,7 +3,7 @@ import { guard } from "@/lib/auth/guard";
 import { ADMIN_ROLES } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { financeSummary, outstandingPayments, transactions as seedTxns } from "@/data/admin-finance";
-import { feesDelta, feesTotalDelta, generateTxnId } from "@/lib/finance";
+import { feesDelta, feesTotalDelta, generateTxnId, resplitPendingInstallments } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
@@ -76,17 +76,24 @@ export async function POST(req: Request) {
   let studentRef: unknown = null;
   let studentName = String(body.studentName || "");
   let course = String(body.course || "");
+  let studentEmail = String(body.studentEmail || "");
+  let studentPhone = "";
+  let studentRoll = String(body.studentId || "");
   if (body.studentId) {
     const s = await Student.findOne({ studentId: body.studentId });
     if (s) {
       studentRef = s._id;
       studentName = s.name;
       course = s.course || course;
+      studentEmail = s.email || studentEmail;
+      studentPhone = s.phone || "";
+      studentRoll = s.studentId || studentRoll;
     }
   }
 
+  const paymentId = generateTxnId();
   const payment = await Payment.create({
-    paymentId: generateTxnId(),
+    paymentId,
     student: studentRef,
     studentName,
     course,
@@ -101,9 +108,66 @@ export async function POST(req: Request) {
   const delta = feesDelta(type, status, amount);
   const totalDelta = feesTotalDelta(type, amount);
   if (studentRef && (delta || totalDelta)) {
-    await Student.updateOne({ _id: studentRef }, { $inc: { feesPaid: delta, feesTotal: totalDelta } });
+    const s = await Student.findById(studentRef);
+    if (s) {
+      s.feesPaid = (s.feesPaid || 0) + delta;
+      s.feesTotal = (s.feesTotal || 0) + totalDelta;
+      // Keep any installment plan in sync with the new balance (e.g. after a discount).
+      if (Array.isArray(s.installments) && s.installments.length) {
+        const outstanding = Math.max(0, s.feesTotal - s.feesPaid);
+        const plain = s.installments.map((i: any) => ({
+          id: i.id, label: i.label, amount: i.amount, dueDate: i.dueDate,
+          status: i.status, paidDate: i.paidDate, paymentId: i.paymentId,
+        }));
+        s.installments = resplitPendingInstallments(plain, outstanding) as any;
+      }
+      await s.save();
+    }
   }
 
   await writeAudit({ actor: user.name, role: user.role, action: "create", target: `Transaction · ${studentName || "—"} · ₹${amount}` });
-  return NextResponse.json({ ok: true, payment }, { status: 201 });
+
+  // Dispatch the receipt to the student on a successful payment — PDF by email,
+  // a confirmation by SMS. Non-blocking: a delivery hiccup never fails the record.
+  let receiptSent = false;
+  if (type === "payment" && status === "success" && (studentEmail || studentPhone)) {
+    try {
+      const { generateReceiptBuffer } = await import("@/lib/receipt-pdf");
+      const { sendEmail, sendSMS } = await import("@/lib/notifications");
+      const particulars = String(body.note || `${course || "Course"} fee`);
+      const pdf = await generateReceiptBuffer({
+        receiptNo: paymentId,
+        studentName: studentName || "Student",
+        roll: studentRoll,
+        course: course || "—",
+        particulars,
+        amount,
+        date,
+        method,
+        status: "PAID",
+      });
+      const { formatINR } = await import("@/lib/utils");
+      await Promise.allSettled([
+        studentEmail
+          ? sendEmail(
+              studentEmail,
+              `Payment Receipt ${paymentId} — IICE Kalinga`,
+              `<p>Dear ${studentName || "Student"},</p><p>We have received your payment of <strong>${formatINR(amount)}</strong> towards <strong>${course || "your course"}</strong>. Your official receipt (No. ${paymentId}) is attached.</p><p>Thank you,<br/>IICE Kalinga · Bhilai, Chhattisgarh 490006</p>`,
+              [{ filename: `${paymentId}.pdf`, content: pdf, contentType: "application/pdf" }],
+            )
+          : Promise.resolve(),
+        studentPhone
+          ? sendSMS(
+              studentPhone,
+              `IICE Kalinga: Payment of ${formatINR(amount)} received. Receipt No ${paymentId}. A copy has been emailed to you. Thank you!`,
+            )
+          : Promise.resolve(),
+      ]);
+      receiptSent = true;
+    } catch (e) {
+      console.error("[finance] receipt dispatch failed:", (e as Error).message);
+    }
+  }
+
+  return NextResponse.json({ ok: true, payment, receiptSent }, { status: 201 });
 }

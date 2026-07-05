@@ -5,8 +5,12 @@ import { useQueryParamInit } from "@/lib/use-query-param";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarPlus,
+  CheckCircle2,
   ChevronRight,
+  Copy,
   Flag,
+  GraduationCap,
+  Loader2,
   Mail,
   MessageCircle,
   Phone,
@@ -38,6 +42,17 @@ import {
 import { leads as seedLeads, leadStatusMeta, counselors, type Lead, type LeadEventType } from "@/data/leads";
 import { leadStatuses, type LeadStatus } from "@/config/site";
 import { fetchLeads, updateLeadStatus, assignLead, addLeadNote } from "@/lib/api/leads";
+import { courses } from "@/data/courses";
+import { batchesForCourseTitle } from "@/data/programs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatINR, initials, cn } from "@/lib/utils";
 
@@ -344,9 +359,10 @@ function LeadDetailSheet({
   onAddNote: (id: string, text: string) => void;
 }) {
   const [note, setNote] = React.useState("");
+  const [enrollOpen, setEnrollOpen] = React.useState(false);
 
   React.useEffect(() => {
-    if (!open) setNote("");
+    if (!open) { setNote(""); setEnrollOpen(false); }
   }, [open, lead?.id]);
 
   if (!lead) return null;
@@ -367,6 +383,7 @@ function LeadDetailSheet({
   ];
 
   return (
+    <>
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
         <SheetHeader className="space-y-0">
@@ -398,6 +415,21 @@ function LeadDetailSheet({
               </a>
             ))}
           </div>
+
+          {lead.status !== "enrolled" && lead.status !== "rejected" && (
+            <button
+              type="button"
+              onClick={() => setEnrollOpen(true)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-brand py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 cursor-pointer"
+            >
+              <GraduationCap className="size-4" /> Enroll as Student
+            </button>
+          )}
+          {lead.status === "enrolled" && (
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-sm font-medium text-success">
+              <CheckCircle2 className="size-4" /> Already enrolled as a student
+            </p>
+          )}
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
@@ -526,5 +558,175 @@ function LeadDetailSheet({
         </div>
       </SheetContent>
     </Sheet>
+
+    {lead && (
+      <EnrollDialog
+        lead={lead}
+        open={enrollOpen}
+        onOpenChange={setEnrollOpen}
+        onEnrolled={(id) => {
+          onStatus(id, "enrolled");
+          setEnrollOpen(false);
+        }}
+      />
+    )}
+    </>
+  );
+}
+
+function EnrollDialog({
+  lead,
+  open,
+  onOpenChange,
+  onEnrolled,
+}: {
+  lead: Lead;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onEnrolled: (id: string) => void;
+}) {
+  const [course, setCourse] = React.useState(lead.course || courses[0].title);
+  const [batch, setBatch] = React.useState("");
+  const [feesTotal, setFeesTotal] = React.useState("");
+  const [feesPaid, setFeesPaid] = React.useState("0");
+  const [loading, setLoading] = React.useState(false);
+  const [result, setResult] = React.useState<{ studentId: string; password: string } | null>(null);
+  const [error, setError] = React.useState("");
+  const [copied, setCopied] = React.useState(false);
+
+  const batches = React.useMemo(() => batchesForCourseTitle(course), [course]);
+  const selectedCourse = courses.find((c) => c.title === course);
+
+  React.useEffect(() => {
+    if (open) {
+      setCourse(lead.course || courses[0].title);
+      setBatch("");
+      setFeesTotal(String(selectedCourse?.fees ?? ""));
+      setFeesPaid("0");
+      setLoading(false);
+      setResult(null);
+      setError("");
+      setCopied(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  React.useEffect(() => {
+    const c = courses.find((x) => x.title === course);
+    setFeesTotal(String(c?.fees ?? ""));
+    setBatch("");
+  }, [course]);
+
+  const submit = async () => {
+    if (!course) { setError("Select a course."); return; }
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/leads/${lead.id}/convert`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ course, batch: batch || batches[0]?.label, feesTotal: Number(feesTotal) || 0, feesPaid: Number(feesPaid) || 0 }),
+      });
+      const data = await res.json();
+      if (!data.ok) { setError(data.message || "Enrollment failed."); return; }
+      setResult({ studentId: data.studentId, password: data.password });
+      onEnrolled(lead.id);
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyCredentials = () => {
+    if (!result) return;
+    navigator.clipboard.writeText(`Student ID: ${result.studentId}\nEmail: ${lead.email}\nPassword: ${result.password}`).catch(() => null);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Enroll {lead.name} as Student</DialogTitle>
+          <DialogDescription>
+            Creates a student record and portal login. Credentials are sent via SMS and email automatically.
+          </DialogDescription>
+        </DialogHeader>
+
+        {result ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-success/30 bg-success/8 p-4 text-center">
+              <CheckCircle2 className="mx-auto size-8 text-success" />
+              <p className="mt-2 font-semibold text-success">Enrollment successful!</p>
+              <p className="mt-1 text-sm text-muted-foreground">Credentials sent to {lead.phone} and {lead.email}</p>
+            </div>
+            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-4 font-mono text-sm">
+              <p><span className="text-muted-foreground">Roll No:</span> {result.studentId}</p>
+              <p><span className="text-muted-foreground">Email:</span> {lead.email}</p>
+              <p><span className="text-muted-foreground">Password:</span> {result.password}</p>
+            </div>
+            <Button variant="outline" className="w-full" onClick={copyCredentials}>
+              {copied ? <CheckCircle2 className="size-4 text-success" /> : <Copy className="size-4" />}
+              {copied ? "Copied!" : "Copy credentials"}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="enroll-course">Course</Label>
+              <select
+                id="enroll-course"
+                value={course}
+                onChange={(e) => setCourse(e.target.value)}
+                className="h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+              >
+                {courses.map((c) => (
+                  <option key={c.slug} value={c.title}>{c.stream} — {c.title}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="enroll-batch">Batch</Label>
+              <select
+                id="enroll-batch"
+                value={batch}
+                onChange={(e) => setBatch(e.target.value)}
+                className="h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+              >
+                <option value="">Select batch…</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.label}>{b.label} · {b.time}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="enroll-total">Total Fee (₹)</Label>
+                <Input id="enroll-total" type="number" value={feesTotal} onChange={(e) => setFeesTotal(e.target.value)} placeholder="18000" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="enroll-paid">Initial Paid (₹)</Label>
+                <Input id="enroll-paid" type="number" value={feesPaid} onChange={(e) => setFeesPaid(e.target.value)} placeholder="0" />
+              </div>
+            </div>
+            {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {result ? "Close" : "Cancel"}
+          </Button>
+          {!result && (
+            <Button variant="gradient" onClick={submit} disabled={loading}>
+              {loading ? <Loader2 className="size-4 animate-spin" /> : <GraduationCap className="size-4" />}
+              {loading ? "Enrolling…" : "Confirm Enrollment"}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

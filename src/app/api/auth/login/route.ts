@@ -3,16 +3,26 @@ import { isEmail } from "@/lib/validation";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { demoUsers, roleHome } from "@/data/demo-users";
 import type { Role } from "@/config/site";
 
 export const runtime = "nodejs";
 
-function clientIp(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-}
+// Brute-force guard: 10 attempts / 5 min / IP.
+const MAX_ATTEMPTS = 10;
+const WINDOW_MS = 5 * 60 * 1000;
 
 export async function POST(req: Request) {
+  const ip = clientIp(req);
+  const limited = rateLimit(`login:${ip}`, MAX_ATTEMPTS, WINDOW_MS);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { ok: false, message: "Too many login attempts. Please try again in a few minutes." },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfter) } },
+    );
+  }
+
   let body: { email?: string; password?: string; remember?: boolean };
   try {
     body = await req.json();

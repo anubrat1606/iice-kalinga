@@ -15,6 +15,20 @@ const StudentSchema = new Schema(
     feesTotal: { type: Number, default: 0 },
     feesPaid: { type: Number, default: 0 },
     courses: { type: [String], default: [] },
+    installments: {
+      type: [
+        {
+          id: { type: String, required: true },
+          label: { type: String },
+          amount: { type: Number, required: true },
+          dueDate: { type: String }, // YYYY-MM-DD
+          status: { type: String, enum: ["pending", "paid"], default: "pending" },
+          paidDate: { type: String },
+          paymentId: { type: String },
+        },
+      ],
+      default: [],
+    },
     joinedAt: { type: Date, default: Date.now },
   },
   { timestamps: true },

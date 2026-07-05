@@ -23,7 +23,13 @@ export default async function StudentPaymentsPage() {
         method: p.method || null,
       }));
     const balance = me.feesTotal - me.feesPaid;
-    if (balance > 0) {
+    const pendingInstallments = me.installments.filter((i) => i.status !== "paid");
+    if (pendingInstallments.length) {
+      // Show the scheduled installments still due (paid ones already appear as receipts above).
+      for (const i of pendingInstallments) {
+        items.push({ id: i.id, label: i.label, amount: i.amount, status: "due", date: i.dueDate || "—", receiptNo: null, method: null });
+      }
+    } else if (balance > 0) {
       items.push({ id: "balance", label: "Outstanding balance", amount: balance, status: "due", date: "—", receiptNo: null, method: null });
     }
     real = {

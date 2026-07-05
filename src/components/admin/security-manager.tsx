@@ -22,8 +22,8 @@ import { changePassword } from "@/lib/api/account";
 import { cn } from "@/lib/utils";
 
 const sessionsSeed = [
-  { id: "s1", device: "Chrome · macOS", location: "Bhubaneswar, IN", ip: "10.0.4.2", last: "Active now", icon: Monitor, current: true },
-  { id: "s2", device: "Safari · iPhone", location: "Bhubaneswar, IN", ip: "10.0.4.51", last: "2 hours ago", icon: Smartphone, current: false },
+  { id: "s1", device: "Chrome · macOS", location: "Bhilai, IN", ip: "10.0.4.2", last: "Active now", icon: Monitor, current: true },
+  { id: "s2", device: "Safari · iPhone", location: "Bhilai, IN", ip: "10.0.4.51", last: "2 hours ago", icon: Smartphone, current: false },
   { id: "s3", device: "Chrome · Windows", location: "Cuttack, IN", ip: "10.0.6.18", last: "Yesterday", icon: Monitor, current: false },
 ];
 

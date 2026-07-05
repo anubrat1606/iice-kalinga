@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   for (const c of seedCourses) {
     await Course.updateOne(
       { slug: c.slug },
-      { $set: { title: c.title, category: c.category, description: c.summary, thumbnail: c.thumbnail, durationMonths: c.durationMonths, fees: c.fees, level: c.level, outcomes: c.outcomes, status: "published", enrollments: c.learners } },
+      { $set: { title: c.title, stream: c.stream, category: c.category, description: c.summary, durationMonths: c.durationMonths, fees: c.fees, level: c.level, status: "published", enrollments: 0 } },
       { upsert: true },
     );
   }

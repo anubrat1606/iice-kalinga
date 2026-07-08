@@ -59,7 +59,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         userDoc = await User.create({ name: student.name, email: newEmail, role: "student", passwordHash: await hashPassword(password), emailVerified: true });
       } else {
         if (body.email) userDoc.email = newEmail;
-        if (password) userDoc.passwordHash = await hashPassword(password);
+        if (password) {
+          userDoc.passwordHash = await hashPassword(password);
+          // Force re-login on the student's devices after an admin password reset.
+          userDoc.sessionId = (await import("crypto")).randomUUID();
+        }
         await userDoc.save();
       }
     } catch (e: unknown) {

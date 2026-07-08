@@ -56,6 +56,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ ok: false, message: "Password must be at least 8 characters." }, { status: 400 });
     }
     target.passwordHash = await hashPassword(String(body.password));
+    // Invalidate the staff member's active sessions after a password reset.
+    target.sessionId = (await import("crypto")).randomUUID();
     changes.push("password reset");
   }
 

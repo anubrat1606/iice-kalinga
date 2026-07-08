@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { verifyActionToken } from "@/lib/auth/tokens";
 
@@ -37,6 +38,8 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, message: "Account not found." }, { status: 404 });
       }
       user.passwordHash = await hashPassword(password);
+      // Invalidate every existing session; the user must sign in fresh.
+      user.sessionId = crypto.randomUUID();
       await user.save();
       await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Password reset · ${email}` });
       return NextResponse.json({ ok: true, message: "Your password has been reset. You can now sign in." });

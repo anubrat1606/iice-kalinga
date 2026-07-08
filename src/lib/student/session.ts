@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth/session";
+import { getActiveSession } from "@/lib/auth/session";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 
 export interface StudentPayment {
@@ -39,7 +39,7 @@ export interface SessionStudent {
  * callers fall back to demo content so the portal never breaks.
  */
 export async function getSessionStudent(): Promise<SessionStudent | null> {
-  const session = await getSession();
+  const session = await getActiveSession();
   if (!session || session.role !== "student") return null;
   if (!isDbConfigured()) return null;
 

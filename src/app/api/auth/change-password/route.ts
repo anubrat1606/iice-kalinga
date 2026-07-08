@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { getCurrentUser } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { verifyPassword, hashPassword } from "@/lib/auth/password";
+import { createSession } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -47,7 +49,13 @@ export async function POST(req: Request) {
   }
 
   dbUser.passwordHash = await hashPassword(newPassword);
+  // Rotate the session on password change: this logs out every other device.
+  const sid = crypto.randomUUID();
+  dbUser.sessionId = sid;
   await dbUser.save();
+  // Re-issue this device's cookie with the new session id so the current user
+  // stays signed in while other devices are invalidated.
+  await createSession({ sub: String(dbUser._id), email: dbUser.email, role: dbUser.role, name: dbUser.name, sid }, true);
   await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Password changed · ${user.email}` });
 
   return NextResponse.json({ ok: true, message: "Password updated successfully." });

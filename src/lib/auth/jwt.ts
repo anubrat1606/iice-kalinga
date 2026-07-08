@@ -11,6 +11,7 @@ export interface SessionPayload {
   email: string;
   role: string;
   name: string;
+  sid?: string; // single-active-session id (matched against User.sessionId)
 }
 
 export async function signSession(payload: SessionPayload, expiresIn = "7d"): Promise<string> {
@@ -29,6 +30,7 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
       email: String(payload.email),
       role: String(payload.role),
       name: String(payload.name),
+      sid: payload.sid ? String(payload.sid) : undefined,
     };
   } catch {
     return null;

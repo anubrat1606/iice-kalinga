@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth/session";
+import { getActiveSession } from "@/lib/auth/session";
 import type { SessionPayload } from "@/lib/auth/jwt";
 
 export const ADMIN_ROLES = ["super_admin", "admin", "counselor", "finance"] as const;
@@ -14,9 +14,9 @@ export function homeForRole(role: string) {
   return "/student/dashboard";
 }
 
-/** Returns the session or null. Use in route handlers to gate access. */
+/** Returns the (single-active-session-validated) session or null. */
 export async function getCurrentUser(): Promise<SessionPayload | null> {
-  return getSession();
+  return getActiveSession();
 }
 
 /** Throws a 401-style sentinel when the user lacks one of the allowed roles. */

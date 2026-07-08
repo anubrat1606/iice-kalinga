@@ -15,6 +15,10 @@ const UserSchema = new Schema(
     twoFactorSecret: { type: String, select: false },
     avatarUrl: { type: String },
     lastLoginAt: { type: Date },
+    // Single active session: the id of the currently-valid login. A new login
+    // rotates this, which invalidates any session still holding the old id (so
+    // the same account can't be used on two devices at once).
+    sessionId: { type: String, select: false },
   },
   { timestamps: true },
 );

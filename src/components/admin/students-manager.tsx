@@ -398,7 +398,7 @@ export function StudentsManager() {
                     </td>
                     <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
                       <span className={s.feesPaid >= s.feesTotal ? "text-success" : "text-muted-foreground"}>
-                        {Math.round((s.feesPaid / s.feesTotal) * 100) || 0}%
+                        {s.feesTotal > 0 ? Math.min(100, Math.round((s.feesPaid / s.feesTotal) * 100)) : s.feesPaid > 0 ? 100 : 0}%
                       </span>
                     </td>
                     <td className="px-4 py-3">

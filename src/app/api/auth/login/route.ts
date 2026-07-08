@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { isEmail } from "@/lib/validation";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { verifyPassword } from "@/lib/auth/password";
@@ -47,9 +48,13 @@ export async function POST(req: Request) {
       if (!user || user.status === "suspended" || !(await verifyPassword(password, user.passwordHash))) {
         return NextResponse.json({ ok: false, message: "We couldn't find an account with those credentials." }, { status: 401 });
       }
+      // Rotate the single-active-session id: any session on another device that
+      // still holds the previous id is invalidated on its next request.
+      const sid = crypto.randomUUID();
+      user.sessionId = sid;
       user.lastLoginAt = new Date();
       await user.save();
-      await createSession({ sub: String(user._id), email: user.email, role: user.role, name: user.name }, remember);
+      await createSession({ sub: String(user._id), email: user.email, role: user.role, name: user.name, sid }, remember);
       await writeAudit({ actor: user.name, role: user.role, action: "login", target: "Admin console", ip: clientIp(req) });
       return NextResponse.json({
         ok: true,

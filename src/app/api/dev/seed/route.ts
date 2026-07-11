@@ -8,6 +8,7 @@ import { exams as seedExams } from "@/data/admin-exams";
 import { transactions as seedTxns } from "@/data/admin-finance";
 import { students as seedStudents } from "@/data/admin-students";
 import { certificates as seedCerts } from "@/data/certificates";
+import { faculty as seedFaculty } from "@/data/admin-faculty";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
   const { Payment } = await import("@/models/Payment");
   const { Student } = await import("@/models/Student");
   const { Certificate } = await import("@/models/Certificate");
+  const { Faculty } = await import("@/models/Faculty");
 
   // Users (demo accounts with hashed passwords)
   for (const u of demoUsers) {
@@ -100,6 +102,16 @@ export async function POST(req: Request) {
     );
   }
 
+  // Faculty (linked to their User account by email, e.g. faculty@iice.dev)
+  for (const f of seedFaculty) {
+    const user = await User.findOne({ email: f.email });
+    await Faculty.updateOne(
+      { facultyId: f.id },
+      { $set: { name: f.name, email: f.email, phone: f.phone, department: f.department, designation: f.designation, courses: f.courses, status: f.status, rating: f.rating, user: user?._id } },
+      { upsert: true },
+    );
+  }
+
   const counts = {
     users: await User.countDocuments(),
     leads: await Lead.countDocuments(),
@@ -108,6 +120,7 @@ export async function POST(req: Request) {
     payments: await Payment.countDocuments(),
     students: await Student.countDocuments(),
     certificates: await Certificate.countDocuments(),
+    faculty: await Faculty.countDocuments(),
   };
 
   return NextResponse.json({ ok: true, message: "Database seeded.", counts });

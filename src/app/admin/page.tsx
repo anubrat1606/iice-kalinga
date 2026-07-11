@@ -22,7 +22,7 @@ const toneDot: Record<string, string> = {
 };
 
 export default async function AdminDashboardPage() {
-  const { kpis, activity: activityFeed, recentLeads: recent, coursePopularity, leadFunnel } = await getAdminOverview();
+  const { kpis, activity: activityFeed, recentLeads: recent, coursePopularity, leadFunnel, revenueSeries, studentGrowth } = await getAdminOverview();
 
   return (
     <div className="space-y-6">
@@ -46,12 +46,11 @@ export default async function AdminDashboardPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard
           title="Revenue growth"
-          description="Monthly collections vs. target"
+          description="Monthly collections, last 12 months"
           className="lg:col-span-2"
           legend={<LegendDot color="hsl(250 84% 62%)" label="Revenue" />}
-          action={<span className="text-sm font-semibold text-success">+18.6% YoY</span>}
         >
-          <RevenueChart />
+          <RevenueChart data={revenueSeries} />
         </ChartCard>
 
         <ChartCard title="Lead funnel" description="Admissions pipeline this quarter">
@@ -72,7 +71,7 @@ export default async function AdminDashboardPage() {
             </>
           }
         >
-          <GrowthChart />
+          <GrowthChart data={studentGrowth} />
         </ChartCard>
 
         <ChartCard title="Course popularity" description="Enrollments by program">

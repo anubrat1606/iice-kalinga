@@ -40,7 +40,6 @@ import {
 import {
   exams as seed,
   examStatusMeta,
-  sampleResults,
   type ExamRow,
   type ExamStatus,
 } from "@/data/admin-exams";
@@ -269,6 +268,17 @@ interface Question {
   marks: number;
 }
 
+interface RosterRow {
+  studentId: string;
+  roll: string;
+  name: string;
+  marks: number;
+  totalMarks: number;
+  grade: string;
+  status: "pass" | "fail" | "pending";
+  saved: boolean;
+}
+
 function ExamResultsDrawer({
   exam,
   open,
@@ -283,11 +293,46 @@ function ExamResultsDrawer({
   const [questions, setQuestions] = React.useState<Question[]>([]);
   const [qForm, setQForm] = React.useState({ type: "MCQ" as Question["type"], text: "", opt1: "", opt2: "", opt3: "", opt4: "", answer: "", marks: "5" });
   const [qError, setQError] = React.useState("");
-  const [resultOverrides, setResultOverrides] = React.useState<Record<string, string>>({});
+  const [roster, setRoster] = React.useState<RosterRow[]>([]);
+  const [rosterLoading, setRosterLoading] = React.useState(false);
+  const [savingRoll, setSavingRoll] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!open || !exam) return;
+    let active = true;
+    setRosterLoading(true);
+    fetch(`/api/admin/exams/${encodeURIComponent(exam.id)}/results`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (active && data.ok) setRoster(data.roster);
+      })
+      .finally(() => active && setRosterLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [open, exam?.id]);
+
+  const saveMarks = async (studentId: string, roll: string, marks: number) => {
+    if (!exam) return;
+    setSavingRoll(roll);
+    try {
+      const res = await fetch(`/api/admin/exams/${encodeURIComponent(exam.id)}/results`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId, marks }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setRoster((prev) => prev.map((r) => (r.roll === roll ? { ...r, marks: data.result.marks, grade: data.result.grade, status: data.result.status, saved: true } : r)));
+      }
+    } finally {
+      setSavingRoll(null);
+    }
+  };
 
   if (!exam) return null;
   const meta = examStatusMeta[exam.status];
-  const avg = Math.round(sampleResults.reduce((s, r) => s + r.marks, 0) / sampleResults.length);
+  const avg = roster.length ? Math.round(roster.reduce((s, r) => s + r.marks, 0) / roster.length) : 0;
   const metaGrid = [
     { label: "Date", value: exam.date },
     { label: "Time", value: exam.time },
@@ -348,24 +393,23 @@ function ExamResultsDrawer({
           {/* Results tab */}
           <TabsContent value="results" className="mt-0 flex-1 overflow-y-auto p-6">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Results · {exam.registrations} registered</h3>
-              <span className="text-xs text-muted-foreground">Showing {sampleResults.length}</span>
+              <h3 className="text-sm font-semibold">Results · {roster.length} enrolled in {exam.course}</h3>
+              {rosterLoading && <span className="text-xs text-muted-foreground">Loading…</span>}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">Edit marks directly to override.</p>
-            <table className="mt-3 w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="py-2 font-medium">Student</th>
-                  <th className="py-2 text-right font-medium">Marks</th>
-                  <th className="py-2 text-right font-medium">Grade</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {sampleResults.map((r) => {
-                  const override = resultOverrides[r.roll];
-                  const displayMarks = override !== undefined ? Number(override) : r.marks;
-                  const grade = displayMarks >= 90 ? "A+" : displayMarks >= 75 ? "A" : displayMarks >= 60 ? "B+" : displayMarks >= 50 ? "B" : displayMarks >= 40 ? "C" : "F";
-                  return (
+            <p className="mt-1 text-xs text-muted-foreground">Enter marks and press Enter or click away to save. Full manual override — save any value at any time.</p>
+            {!rosterLoading && roster.length === 0 ? (
+              <p className="mt-6 text-center text-sm text-muted-foreground">No active students enrolled in this course yet.</p>
+            ) : (
+              <table className="mt-3 w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="py-2 font-medium">Student</th>
+                    <th className="py-2 text-right font-medium">Marks</th>
+                    <th className="py-2 text-right font-medium">Grade</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {roster.map((r) => (
                     <tr key={r.roll}>
                       <td className="py-2.5">
                         <div className="flex items-center gap-2.5">
@@ -379,25 +423,32 @@ function ExamResultsDrawer({
                       <td className="py-2.5 text-right">
                         <input
                           type="number"
-                          value={override !== undefined ? override : r.marks}
+                          defaultValue={r.marks}
                           min={0}
                           max={exam.totalMarks}
-                          onChange={(e) => setResultOverrides((prev) => ({ ...prev, [r.roll]: e.target.value }))}
-                          className="w-16 rounded-lg border border-input bg-background/60 px-2 py-1 text-right text-sm font-medium tabular-nums focus:border-primary/60 focus:outline-none"
+                          disabled={savingRoll === r.roll}
+                          onBlur={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v) && v !== r.marks) saveMarks(r.studentId, r.roll, v);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                          }}
+                          className="w-16 rounded-lg border border-input bg-background/60 px-2 py-1 text-right text-sm font-medium tabular-nums focus:border-primary/60 focus:outline-none disabled:opacity-50"
                           aria-label={`Marks for ${r.name}`}
                         />
-                        <span className="ml-1 text-xs text-muted-foreground">/{exam.totalMarks}</span>
+                        <span className="ml-1 text-xs text-muted-foreground">/{r.totalMarks}</span>
                       </td>
                       <td className="py-2.5 text-right">
-                        <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", displayMarks >= 40 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive")}>
-                          {grade}
+                        <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", r.status === "pass" ? "bg-success/12 text-success" : r.status === "fail" ? "bg-destructive/12 text-destructive" : "bg-muted text-muted-foreground")}>
+                          {r.saved ? r.grade : "—"}
                         </span>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </TabsContent>
 
           {/* Question bank tab */}

@@ -15,7 +15,13 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({
+  children,
+  user,
+}: {
+  children: React.ReactNode;
+  user?: { name: string; email: string; role: string; initials: string };
+}) {
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
@@ -85,6 +91,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           onOpenMobile={() => setMobileOpen(true)}
           onToggleCollapse={toggle}
           collapsed={collapsed}
+          user={user}
         />
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>

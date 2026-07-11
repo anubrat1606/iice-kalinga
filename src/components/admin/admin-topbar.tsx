@@ -35,11 +35,17 @@ export function AdminTopbar({
   onOpenMobile,
   onToggleCollapse,
   collapsed,
+  user,
 }: {
   onOpenMobile: () => void;
   onToggleCollapse: () => void;
   collapsed: boolean;
+  user?: { name: string; email: string; role: string; initials: string };
 }) {
+  const displayName = user?.name ?? "Admin";
+  const displayEmail = user?.email ?? "admin@iice.dev";
+  const displayRole = user?.role ?? "Admin";
+  const displayInitials = user?.initials ?? "AD";
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/70 px-4 backdrop-blur-xl backdrop-saturate-150 lg:px-6">
       <button
@@ -103,18 +109,18 @@ export function AdminTopbar({
           <DropdownMenuTrigger asChild>
             <button type="button" className="flex items-center gap-2.5 rounded-xl border border-border bg-background/50 py-1.5 pl-1.5 pr-2.5 transition-colors hover:bg-accent cursor-pointer">
               <Avatar className="size-7">
-                <AvatarFallback className="text-[0.7rem]">AD</AvatarFallback>
+                <AvatarFallback className="text-[0.7rem]">{displayInitials}</AvatarFallback>
               </Avatar>
               <span className="hidden text-left sm:block">
-                <span className="block text-sm font-medium leading-tight">Admin</span>
-                <span className="block text-[0.7rem] leading-tight text-muted-foreground">Super Admin</span>
+                <span className="block text-sm font-medium leading-tight">{displayName}</span>
+                <span className="block text-[0.7rem] leading-tight text-muted-foreground">{displayRole}</span>
               </span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>
-              <span className="block text-sm font-semibold text-foreground">Admin</span>
-              <span className="block font-normal text-muted-foreground">admin@iice.dev</span>
+              <span className="block text-sm font-semibold text-foreground">{displayName}</span>
+              <span className="block font-normal text-muted-foreground">{displayEmail}</span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem>

@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { writeAudit } = await import("@/models/AuditLog");
   const { enrollStudent, sendCredentials } = await import("@/lib/enroll");
 
-  const lead = await Lead.findById(id);
+  const lead = (await Lead.findOne({ leadId: id })) || (await Lead.findById(id).catch(() => null));
   if (!lead) return NextResponse.json({ ok: false, message: "Lead not found." }, { status: 404 });
 
   const enrolled = await enrollStudent({
@@ -46,19 +46,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const studentId = enrolled.studentId;
   const rawPassword = enrolled.rawPassword;
 
-  // Update lead status to enrolled
-  lead.status = "enrolled";
-  lead.events = [
-    ...(lead.events || []),
-    {
-      id: `e-${Date.now()}`,
+  // Update lead status to enrolled. If this fails, roll back the just-created
+  // student/user so a broken request never leaves an orphaned account behind.
+  try {
+    lead.status = "enrolled";
+    lead.events.unshift({
       type: "status",
       text: `Enrolled as student ${studentId} · Login credentials dispatched`,
       by: user.name,
-      at: "Just now",
-    },
-  ];
-  await lead.save();
+    });
+    await lead.save();
+  } catch (e) {
+    const { Student } = await import("@/models/Student");
+    const { User } = await import("@/models/User");
+    await Student.deleteOne({ studentId }).catch(() => null);
+    await User.deleteOne({ email: lead.email.toLowerCase() }).catch(() => null);
+    return NextResponse.json({ ok: false, message: "Could not finalize enrolment. Please try again." }, { status: 500 });
+  }
 
   // Send credentials via SMS + email (non-fatal — admin still sees them on screen)
   await sendCredentials({

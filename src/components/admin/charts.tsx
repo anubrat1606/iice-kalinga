@@ -19,6 +19,7 @@ import {
   YAxis,
 } from "recharts";
 import { coursePopularity, leadFunnel, revenueSeries, studentGrowth } from "@/data/admin";
+import type { RevenuePoint, GrowthPoint } from "@/lib/admin/metrics";
 import { formatINR, formatNumber } from "@/lib/utils";
 
 // Brand series colors are intentionally theme-invariant (they match --gradient-brand).
@@ -65,11 +66,11 @@ function TooltipCard({ active, payload, label, formatter }: any) {
   );
 }
 
-export function RevenueChart() {
+export function RevenueChart({ data = revenueSeries }: { data?: RevenuePoint[] } = {}) {
   const { axis, grid, surface } = useChartTheme();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={revenueSeries} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={INDIGO} stopOpacity={0.4} />
@@ -102,11 +103,11 @@ export function RevenueChart() {
   );
 }
 
-export function GrowthChart() {
+export function GrowthChart({ data = studentGrowth }: { data?: GrowthPoint[] } = {}) {
   const { axis, grid, surface } = useChartTheme();
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={studentGrowth} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id="stu" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={VIOLET} stopOpacity={0.35} />

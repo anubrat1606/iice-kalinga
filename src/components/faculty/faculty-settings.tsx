@@ -46,7 +46,14 @@ function useSaved() {
   return [saved, trigger] as const;
 }
 
-export function FacultySettings() {
+export interface FacultyProfile {
+  name: string;
+  email: string;
+  phone: string;
+  designation: string;
+}
+
+export function FacultySettings({ profile }: { profile?: FacultyProfile }) {
   return (
     <Tabs defaultValue="profile" className="space-y-6">
       <TabsList className="w-full max-w-xl">
@@ -56,7 +63,7 @@ export function FacultySettings() {
         <TabsTrigger value="appearance" className="flex-1">Appearance</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="profile"><ProfileTab /></TabsContent>
+      <TabsContent value="profile"><ProfileTab profile={profile} /></TabsContent>
       <TabsContent value="security"><SecurityTab /></TabsContent>
       <TabsContent value="notifications"><NotificationsTab /></TabsContent>
       <TabsContent value="appearance"><AppearanceTab /></TabsContent>
@@ -64,12 +71,12 @@ export function FacultySettings() {
   );
 }
 
-function ProfileTab() {
+function ProfileTab({ profile }: { profile?: FacultyProfile }) {
   const [form, setForm] = React.useState({
-    name: facultyUser.name,
-    email: facultyUser.email,
-    phone: "+91 98220 11045",
-    designation: "Senior Faculty · Data Science",
+    name: profile?.name ?? facultyUser.name,
+    email: profile?.email ?? facultyUser.email,
+    phone: profile?.phone || "+91 98220 11045",
+    designation: profile?.designation || "Senior Faculty · Data Science",
     bio: "Data scientist and educator. Teaching ML and Python at IICE Kalinga.",
   });
   const [saved, save] = useSaved();

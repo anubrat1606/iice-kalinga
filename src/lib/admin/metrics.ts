@@ -4,10 +4,13 @@ import {
   activityFeed as seedActivity,
   coursePopularity as seedPopularity,
   leadFunnel as seedFunnel,
+  revenueSeries as seedRevenueSeries,
+  studentGrowth as seedStudentGrowth,
 } from "@/data/admin";
 import { leads as seedLeads } from "@/data/leads";
 import { programs } from "@/data/programs";
 import type { LeadStatus } from "@/config/site";
+import type { Kpi } from "@/components/admin/kpi-card";
 
 export interface RecentLead {
   id: string;
@@ -27,13 +30,26 @@ export interface ActivityItem {
   at: string;
 }
 
+export interface RevenuePoint {
+  month: string;
+  revenue: number;
+}
+
+export interface GrowthPoint {
+  month: string;
+  students: number;
+  leads: number;
+}
+
 export interface AdminOverview {
   source: "db" | "seed";
-  kpis: typeof seedKpis;
+  kpis: Kpi[];
   recentLeads: RecentLead[];
   activity: ActivityItem[];
   coursePopularity: { course: string; enrollments: number }[];
   leadFunnel: typeof seedFunnel;
+  revenueSeries: RevenuePoint[];
+  studentGrowth: GrowthPoint[];
 }
 
 const OPEN_LEAD_STATUSES = ["new", "contacted", "interested", "follow_up", "payment_pending"];
@@ -92,6 +108,8 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       activity: seedActivity.map((a) => ({ ...a })),
       coursePopularity: seedPopularity,
       leadFunnel: seedFunnel,
+      revenueSeries: seedRevenueSeries,
+      studentGrowth: seedStudentGrowth,
     };
   }
 
@@ -99,11 +117,13 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const { Student } = await import("@/models/Student");
   const { Lead } = await import("@/models/Lead");
   const { AuditLog } = await import("@/models/AuditLog");
+  const { Payment } = await import("@/models/Payment");
 
-  const [students, leadDocs, auditDocs] = await Promise.all([
+  const [students, leadDocs, auditDocs, paymentDocs] = await Promise.all([
     Student.find().lean() as Promise<any[]>,
     Lead.find().sort({ createdAt: -1 }).lean() as Promise<any[]>,
     AuditLog.find().sort({ at: -1 }).limit(6).lean() as Promise<any[]>,
+    Payment.find({ type: "payment", status: "success" }).lean() as Promise<any[]>,
   ]);
 
   // KPIs
@@ -112,6 +132,38 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const revenue = students.reduce((sum, s) => sum + (s.feesTotal || 0), 0);
   const openLeads = leadDocs.filter((l) => OPEN_LEAD_STATUSES.includes(l.status)).length;
 
+  // Last 12 months of real revenue (collected payments) and real student/lead growth —
+  // computed early so KPI trend badges can derive a genuine month-over-month delta below.
+  const months = last12Months();
+  const revenueSeries = months.map(({ label, start, end }) => ({
+    month: label,
+    revenue: paymentDocs
+      .filter((p) => inRange(paymentDate(p), start, end))
+      .reduce((sum, p) => sum + (p.amount || 0), 0),
+  }));
+  const hasRealRevenue = revenueSeries.some((m) => m.revenue > 0);
+
+  const studentGrowth = months.map(({ label, start, end }) => ({
+    month: label,
+    // Cumulative: students who had joined by the end of that month.
+    students: students.filter((s) => new Date(s.joinedAt || s.createdAt || 0) <= end).length,
+    leads: leadDocs.filter(({ createdAt }) => {
+      const d = new Date(createdAt);
+      return d >= start && d <= end;
+    }).length,
+  }));
+  const hasRealGrowth = studentGrowth.some((m) => m.students > 0 || m.leads > 0);
+
+  const pctChange = (curr: number, prev: number) => {
+    if (prev <= 0) return curr > 0 ? 100 : 0;
+    return Math.round(((curr - prev) / prev) * 1000) / 10;
+  };
+  const [prevStu, currStu] = studentGrowth.slice(-2);
+  const [prevRev, currRev] = revenueSeries.slice(-2);
+  const studentsDelta = hasRealGrowth ? pctChange(currStu.students, prevStu.students) : undefined;
+  const leadsDelta = hasRealGrowth ? pctChange(currStu.leads, prevStu.leads) : undefined;
+  const revenueDelta = hasRealRevenue ? pctChange(currRev.revenue, prevRev.revenue) : undefined;
+
   const override: Record<string, number> = {
     students: totalStudents,
     active: activeStudents,
@@ -119,7 +171,17 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     leads: openLeads,
     courses: programs.length,
   };
-  const kpis = seedKpis.map((k) => (k.key in override ? { ...k, value: override[k.key] } : k));
+  const deltaOverride: Record<string, number> = {
+    ...(studentsDelta !== undefined ? { students: studentsDelta, active: studentsDelta } : {}),
+    ...(revenueDelta !== undefined ? { revenue: revenueDelta } : {}),
+    ...(leadsDelta !== undefined ? { leads: leadsDelta } : {}),
+    courses: 0, // catalog size doesn't have a meaningful month-over-month trend
+  };
+  const kpis = seedKpis.map((k) =>
+    k.key in override
+      ? { ...k, value: override[k.key], delta: k.key in deltaOverride ? deltaOverride[k.key] : k.delta, trend: (deltaOverride[k.key] ?? k.delta) >= 0 ? ("up" as const) : ("down" as const) }
+      : k,
+  );
 
   // Recent leads
   const recentLeads: RecentLead[] = leadDocs.length
@@ -174,5 +236,28 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     activity,
     coursePopularity,
     leadFunnel: leadFunnel.length ? leadFunnel : seedFunnel,
+    revenueSeries: hasRealRevenue ? revenueSeries : seedRevenueSeries,
+    studentGrowth: hasRealGrowth ? studentGrowth : seedStudentGrowth,
   };
+}
+
+function paymentDate(p: any): Date {
+  if (p.date) return new Date(p.date);
+  return new Date(p.createdAt || 0);
+}
+
+function inRange(d: Date, start: Date, end: Date): boolean {
+  return d >= start && d <= end;
+}
+
+/** The 12 calendar months ending this month, oldest first — each with its [start, end] bounds. */
+function last12Months(): { label: string; start: Date; end: Date }[] {
+  const now = new Date();
+  const out: { label: string; start: Date; end: Date }[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+    out.push({ label: start.toLocaleDateString("en-IN", { month: "short" }), start, end });
+  }
+  return out;
 }

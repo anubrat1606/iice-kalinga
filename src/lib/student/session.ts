@@ -17,12 +17,14 @@ export interface StudentAttendanceRecord {
 }
 
 export interface SessionStudent {
-  studentId: string;
+  id: string; // MongoDB _id — use this for querying other collections referencing Student
+  studentId: string; // human-readable roll number (e.g. "STU-5850")
   name: string;
   email: string;
   phone: string;
   city: string;
   course: string;
+  courses: string[];
   batch: string;
   status: string;
   attendance: number;
@@ -59,12 +61,14 @@ export async function getSessionStudent(): Promise<SessionStudent | null> {
   ]);
 
   return {
+    id: String(student._id),
     studentId: student.studentId,
     name: student.name,
     email: student.email,
     phone: student.phone || "",
     city: student.city || "",
     course: student.course || "",
+    courses: Array.isArray(student.courses) && student.courses.length ? student.courses : [student.course].filter(Boolean),
     batch: student.batch || "",
     status: student.status || "active",
     attendance: typeof student.attendance === "number" ? student.attendance : 100,

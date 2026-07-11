@@ -10,6 +10,7 @@ import {
 } from "@/lib/notifications";
 import { adminInquiryEmail } from "@/lib/email/templates";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
+import { courses } from "@/data/courses";
 
 export const runtime = "nodejs";
 
@@ -67,6 +68,11 @@ export async function POST(req: Request) {
   const leadId = generateLeadId();
   const createdAt = new Date();
 
+  // The lead's "value" is the deal size for pipeline totals — use the real fee
+  // of the course they inquired about, so it's never left at the ₹0 default.
+  const matchedCourse = courses.find((c) => c.title === data.course);
+  const value = matchedCourse?.fees ?? 0;
+
   // Persist as a `leads` document (status: "new") so the inquiry shows up in the
   // admin CRM. Never block the visitor's response on a DB hiccup.
   if (isDbConfigured()) {
@@ -82,6 +88,7 @@ export async function POST(req: Request) {
         course: data.course,
         status: "new",
         source: "Website",
+        value,
         events: [{ type: "created", text: `Inquiry submitted via website${data.message ? ` — "${data.message}"` : ""}`, by: "System" }],
       });
     } catch (e) {

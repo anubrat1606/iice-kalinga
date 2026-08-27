@@ -24,10 +24,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toCSV, downloadCSV, downloadXLSX, downloadPDF, type CsvColumn } from "@/lib/export";
-import { students } from "@/data/admin-students";
-import { leads } from "@/data/leads";
-import { transactions } from "@/data/admin-finance";
-import { exams } from "@/data/admin-exams";
+import { fetchStudents } from "@/lib/api/students";
+import { fetchLeads } from "@/lib/api/leads";
+import { fetchFinance } from "@/lib/api/finance";
+import { fetchExams } from "@/lib/api/exams";
+import type { StudentRecord } from "@/data/admin-students";
+import type { Lead } from "@/data/leads";
+import type { Transaction } from "@/data/admin-finance";
+import type { ExamRow } from "@/data/admin-exams";
 import { cn } from "@/lib/utils";
 
 type Format = "csv" | "xlsx" | "pdf";
@@ -68,9 +72,16 @@ function makeReport<T>(cfg: {
   };
 }
 
-const attendanceRows = students.map((s) => ({ id: s.id, name: s.name, course: s.course, batch: s.batch, attendance: s.attendance }));
+function buildReports(data: {
+  students: StudentRecord[];
+  leads: Lead[];
+  transactions: Transaction[];
+  exams: ExamRow[];
+}): ReportCard[] {
+  const { students, leads, transactions, exams } = data;
+  const attendanceRows = students.map((s) => ({ id: s.id, name: s.name, course: s.course, batch: s.batch, attendance: s.attendance }));
 
-const reports: ReportCard[] = [
+  return [
   makeReport({
     key: "students",
     title: "Students",
@@ -174,7 +185,8 @@ const reports: ReportCard[] = [
       { key: "attendance", label: "Attendance %" },
     ],
   }),
-];
+  ];
+}
 
 const formatMeta: { id: Format; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "csv", label: "CSV", icon: Table2 },
@@ -185,7 +197,27 @@ const formatMeta: { id: Format; label: string; icon: React.ComponentType<{ class
 export function ReportsManager() {
   const [done, setDone] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [reports, setReports] = React.useState<ReportCard[]>([]);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    Promise.all([fetchStudents(), fetchLeads(), fetchFinance(), fetchExams()])
+      .then(([studentsRes, leadsRes, financeRes, examsRes]) => {
+        if (!active) return;
+        setReports(buildReports({ students: studentsRes, leads: leadsRes, transactions: financeRes.transactions, exams: examsRes }));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setReports(buildReports({ students: [], leads: [], transactions: [], exams: [] }));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const run = async (report: ReportCard, format: Format) => {
     const tag = `${report.key}:${format}`;
@@ -216,6 +248,15 @@ export function ReportsManager() {
         </button>
       </div>
 
+      {loading && (
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="card-surface h-[196px] animate-pulse p-6" />
+          ))}
+        </div>
+      )}
+
+      {!loading && (
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {reports.map((r) => {
           const cardBusy = busy?.startsWith(`${r.key}:`);
@@ -276,6 +317,7 @@ export function ReportsManager() {
           );
         })}
       </div>
+      )}
     </div>
   );
 }

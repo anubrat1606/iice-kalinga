@@ -6,7 +6,8 @@ export type AuditAction =
   | "publish"
   | "payment"
   | "login"
-  | "export";
+  | "export"
+  | "notify";
 
 export interface AuditEntry {
   id: string;
@@ -30,6 +31,7 @@ export const auditActionMeta: Record<AuditAction, { label: string; badge: string
   payment: { label: "Payment", badge: "bg-success/12 text-success" },
   login: { label: "Sign-in", badge: "bg-muted text-muted-foreground" },
   export: { label: "Export", badge: "bg-primary/12 text-primary" },
+  notify: { label: "Notify", badge: "bg-info/12 text-info" },
 };
 
 export const auditLog: AuditEntry[] = [

@@ -7,6 +7,8 @@ import { Testimonials } from "@/components/site/sections/testimonials";
 import { Faq } from "@/components/site/sections/faq";
 import { CtaSection } from "@/components/site/sections/cta";
 
+export const dynamic = "force-dynamic";
+
 export default function HomePage() {
   return (
     <>

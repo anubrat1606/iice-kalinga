@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth/guard";
 import { ADMIN_ROLES } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
+import { generateTxnId } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
@@ -79,8 +80,30 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   // ── Edit profile fields ──
+  const prevFeesPaid = student.feesPaid || 0;
   for (const k of EDITABLE) if (k in body) (student as Record<string, unknown>)[k] = body[k];
   await student.save();
+
+  // A direct "Fees paid" edit changes real money owed/collected — record it on the
+  // finance ledger too, exactly like a manual payment/refund would, so Finance and
+  // Reports never silently drift from what this form just changed.
+  const feesPaidDelta = (student.feesPaid || 0) - prevFeesPaid;
+  if ("feesPaid" in body && feesPaidDelta !== 0) {
+    const { Payment } = await import("@/models/Payment");
+    await Payment.create({
+      paymentId: generateTxnId(),
+      student: student._id,
+      studentName: student.name,
+      course: student.course,
+      amount: Math.abs(feesPaidDelta),
+      type: feesPaidDelta > 0 ? "payment" : "refund",
+      method: "Adjustment",
+      status: "success",
+      date: new Date().toISOString().slice(0, 10),
+      note: "Fees paid adjusted via student edit",
+    });
+  }
+
   await writeAudit({ actor: user.name, role: user.role, action: "update", target: `Student · ${student.name}` });
   return NextResponse.json({ ok: true, student });
 }

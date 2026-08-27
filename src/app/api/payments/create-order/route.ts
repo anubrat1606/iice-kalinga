@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { courses } from "@/data/courses";
+import { getCourseBySlug } from "@/lib/courses";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
   }
 
-  const course = courses.find((c) => c.slug === body.slug);
+  const course = body.slug ? await getCourseBySlug(body.slug) : undefined;
   if (!course) {
     return NextResponse.json({ ok: false, message: "Course not found." }, { status: 404 });
   }

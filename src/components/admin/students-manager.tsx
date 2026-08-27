@@ -53,14 +53,20 @@ import {
   type StudentStatus,
   type Installment,
 } from "@/data/admin-students";
-import { courses } from "@/data/courses";
+import { courses as staticCourses } from "@/data/courses";
 import { batchesForCourseTitle } from "@/data/programs";
 import { fetchStudents, createStudent, bulkCreateStudents, setStudentStatus, deleteStudent, editStudent, setStudentCredentials } from "@/lib/api/students";
+import { fetchCourses } from "@/lib/api/courses";
 import { recordTransaction } from "@/lib/api/finance";
 import { resplitPendingInstallments } from "@/lib/finance";
 import { isEmail } from "@/lib/validation";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toCSV, downloadCSV } from "@/lib/export";
 import { formatINR, initials, cn } from "@/lib/utils";
+
+/** Minimal course shape these forms need — sourced live from the DB (admin-editable fees), falling back to the static catalog offline. */
+type CourseOption = { slug: string; title: string; fees: number; stream: string };
+const staticCourseOptions: CourseOption[] = staticCourses.map((c) => ({ slug: c.slug, title: c.title, fees: c.fees, stream: c.stream }));
 
 export function StudentsManager() {
   const [data, setData] = React.useState<StudentRecord[]>([]);
@@ -75,6 +81,21 @@ export function StudentsManager() {
   const [detailOpen, setDetailOpen] = React.useState(false);
   const [addOpen, setAddOpen] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
+  const [courses, setCourses] = React.useState<CourseOption[]>(staticCourseOptions);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchCourses()
+      .then((rows) => {
+        if (active && rows.length) setCourses(rows.map((c) => ({ slug: c.id, title: c.title, fees: c.fees, stream: c.stream })));
+      })
+      .catch(() => {
+        /* keep static fallback */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -256,6 +277,30 @@ export function StudentsManager() {
               );
             })}
           </div>
+          <Button
+            variant="outline"
+            className="shrink-0"
+            onClick={() =>
+              downloadCSV(
+                "iice-students",
+                toCSV(filtered, [
+                  { key: "id", label: "Student ID" },
+                  { key: "name", label: "Name" },
+                  { key: "email", label: "Email" },
+                  { key: "phone", label: "Phone" },
+                  { key: "city", label: "City" },
+                  { key: "course", label: "Course" },
+                  { key: "batch", label: "Batch" },
+                  { key: "status", label: "Status" },
+                  { key: "attendance", label: "Attendance %" },
+                  { key: "feesPaid", label: "Fees Paid" },
+                  { key: "feesTotal", label: "Fees Total" },
+                ]),
+              )
+            }
+          >
+            <FileSpreadsheet className="size-4" /> Export CSV
+          </Button>
           <Button variant="outline" className="shrink-0" onClick={() => setImportOpen(true)}>
             <Upload className="size-4" /> Import
           </Button>
@@ -447,9 +492,9 @@ export function StudentsManager() {
         )}
       </div>
 
-      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} onDiscount={applyDiscount} onInstallments={applyInstallments} />
-      <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} />
-      <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} />
+      <StudentDetail student={detail} open={detailOpen} onOpenChange={setDetailOpen} onStatus={(id, st) => setStatusFor([id], st)} onEdit={applyEdit} onCredentials={applyCredentials} onDiscount={applyDiscount} onInstallments={applyInstallments} courses={courses} />
+      <AddStudentDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addStudent} courses={courses} />
+      <ImportStudentsDialog open={importOpen} onOpenChange={setImportOpen} onImport={importStudents} courses={courses} />
     </div>
   );
 }
@@ -463,6 +508,7 @@ function StudentDetail({
   onCredentials,
   onDiscount,
   onInstallments,
+  courses,
 }: {
   student: StudentRecord | null;
   open: boolean;
@@ -472,6 +518,7 @@ function StudentDetail({
   onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
   onDiscount: (id: string, amount: number) => Promise<{ ok: boolean; message?: string }>;
   onInstallments: (id: string, installments: Installment[], feesPaid?: number) => void;
+  courses: CourseOption[];
 }) {
   const [discountOpen, setDiscountOpen] = React.useState(false);
   if (!student) return null;
@@ -601,7 +648,7 @@ function StudentDetail({
             </TabsContent>
 
             <TabsContent value="edit">
-              <EditStudentTab key={student.id} student={student} onEdit={onEdit} onCredentials={onCredentials} />
+              <EditStudentTab key={student.id} student={student} onEdit={onEdit} onCredentials={onCredentials} courses={courses} />
             </TabsContent>
           </Tabs>
         </div>
@@ -864,10 +911,12 @@ function EditStudentTab({
   student,
   onEdit,
   onCredentials,
+  courses,
 }: {
   student: StudentRecord;
   onEdit: (id: string, fields: Partial<StudentRecord>) => Promise<{ ok: boolean; message?: string }>;
   onCredentials: (id: string, payload: { email?: string; password?: string }) => Promise<{ ok: boolean; message?: string }>;
+  courses: CourseOption[];
 }) {
   const [form, setForm] = React.useState({
     name: student.name,
@@ -997,12 +1046,14 @@ function AddStudentDialog({
   open,
   onOpenChange,
   onAdd,
+  courses,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onAdd: (s: StudentRecord, password?: string) => void;
+  courses: CourseOption[];
 }) {
-  const firstCourse = courses[0];
+  const firstCourse = courses[0] ?? { slug: "", title: "", fees: 0, stream: "" };
   const blank = () => ({
     name: "",
     email: "",
@@ -1206,10 +1257,12 @@ function ImportStudentsDialog({
   open,
   onOpenChange,
   onImport,
+  courses,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onImport: (rows: StudentRecord[]) => void;
+  courses: CourseOption[];
 }) {
   const [text, setText] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
+  Download,
   Flag,
   GraduationCap,
   Loader2,
@@ -41,9 +42,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { leads as seedLeads, leadStatusMeta, counselors, type Lead, type LeadEventType } from "@/data/leads";
 import { leadStatuses, type LeadStatus } from "@/config/site";
-import { fetchLeads, updateLeadStatus, assignLead, addLeadNote } from "@/lib/api/leads";
+import { fetchLeads, updateLeadStatus, assignLead, addLeadNote, createLead } from "@/lib/api/leads";
 import { courses } from "@/data/courses";
 import { batchesForCourseTitle } from "@/data/programs";
+import { validateInquiry, type InquiryInput } from "@/lib/validation";
+import { toCSV, downloadCSV } from "@/lib/export";
 import {
   Dialog,
   DialogContent,
@@ -73,6 +76,7 @@ export function LeadsCrm() {
   const [filter, setFilter] = React.useState<LeadStatus | "all">("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [open, setOpen] = React.useState(false);
+  const [addOpen, setAddOpen] = React.useState(false);
 
   // Load from the live API (/api/admin/leads). Falls back to bundled seed data
   // if the request fails so the CRM is never empty.
@@ -165,6 +169,12 @@ export function LeadsCrm() {
     void addLeadNote(id, text);
   };
 
+  const addLead = async (input: InquiryInput) => {
+    const lead = await createLead({ ...input, source: "Manual" });
+    setData((prev) => [lead, ...prev]);
+    setAddOpen(false);
+  };
+
   const tabs: Array<{ key: LeadStatus | "all"; label: string }> = [
     { key: "all", label: "All" },
     ...leadStatuses.map((s) => ({ key: s, label: leadStatusMeta[s].label })),
@@ -219,6 +229,33 @@ export function LeadsCrm() {
             );
           })}
         </div>
+        <Button
+          variant="outline"
+          className="shrink-0"
+          onClick={() =>
+            downloadCSV(
+              "iice-leads",
+              toCSV(filtered, [
+                { key: "id", label: "Lead ID" },
+                { key: "name", label: "Name" },
+                { key: "phone", label: "Phone" },
+                { key: "email", label: "Email" },
+                { key: "city", label: "City" },
+                { key: "course", label: "Course" },
+                { key: "status", label: "Status" },
+                { key: "source", label: "Source" },
+                { key: "assignedTo", label: "Owner" },
+                { key: "value", label: "Value" },
+                { key: "createdAt", label: "Created" },
+              ]),
+            )
+          }
+        >
+          <Download className="size-4" /> Export
+        </Button>
+        <Button variant="gradient" className="shrink-0" onClick={() => setAddOpen(true)}>
+          <UserPlus className="size-4" /> Add lead
+        </Button>
       </div>
 
       {/* Table */}
@@ -327,7 +364,116 @@ export function LeadsCrm() {
         onAssign={assign}
         onAddNote={addNote}
       />
+
+      <AddLeadDialog open={addOpen} onOpenChange={setAddOpen} onAdd={addLead} />
     </div>
+  );
+}
+
+function AddLeadDialog({
+  open,
+  onOpenChange,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onAdd: (input: InquiryInput) => Promise<void>;
+}) {
+  const empty: InquiryInput = { name: "", phone: "", email: "", city: "", course: courses[0]?.title ?? "", message: "" };
+  const [form, setForm] = React.useState<InquiryInput>(empty);
+  const [errors, setErrors] = React.useState<Partial<Record<keyof InquiryInput, string>>>({});
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState("");
+
+  React.useEffect(() => {
+    if (open) {
+      setForm(empty);
+      setErrors({});
+      setError("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const selectCls =
+    "h-11 w-full appearance-none rounded-xl border border-input bg-background/60 px-3.5 text-sm focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { valid, errors: e2 } = validateInquiry(form);
+    if (!valid) {
+      setErrors(e2);
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      await onAdd(form);
+    } catch (err) {
+      setError((err as Error).message || "Failed to create lead.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add lead</DialogTitle>
+          <DialogDescription>Manually log an admissions enquiry into the pipeline.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="lname">Full name</Label>
+              <Input id="lname" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ananya Mishra" />
+              {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lemail">Email</Label>
+              <Input id="lemail" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@email.com" />
+              {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lphone">Phone</Label>
+              <Input id="lphone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="10-digit number" />
+              {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lcity">City</Label>
+              <Input id="lcity" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Bhilai" />
+              {errors.city && <p className="text-xs text-destructive">{errors.city}</p>}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="lcourse">Course interested in</Label>
+            <select id="lcourse" value={form.course} onChange={(e) => setForm({ ...form, course: e.target.value })} className={selectCls}>
+              {courses.map((c) => (
+                <option key={c.slug} value={c.title}>{c.title}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="lmessage">Message (optional)</Label>
+            <Textarea id="lmessage" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Notes about this enquiry…" />
+          </div>
+
+          {error && <p className="text-sm text-destructive">{error}</p>}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="gradient" disabled={submitting}>
+              {submitting ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
+              Add lead
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -4,14 +4,38 @@ import * as React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, ScrollText, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { auditLog, auditActionMeta, type AuditAction } from "@/data/admin-audit";
+import { auditLog as seedAuditLog, auditActionMeta, type AuditAction, type AuditEntry } from "@/data/admin-audit";
+import { fetchAuditLog } from "@/lib/api/audit";
+import { Skeleton } from "@/components/ui/skeleton";
 import { initials, cn } from "@/lib/utils";
 
 export function AuditLog() {
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<AuditAction | "all">("all");
+  const [entries, setEntries] = React.useState<AuditEntry[]>([]);
+  const [loading, setLoading] = React.useState(true);
 
-  const filtered = auditLog.filter((e) => {
+  React.useEffect(() => {
+    let active = true;
+    fetchAuditLog()
+      .then((rows) => {
+        if (active) {
+          setEntries(rows);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setEntries(seedAuditLog);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = entries.filter((e) => {
     const q = query.trim().toLowerCase();
     const mAction = filter === "all" || e.action === filter;
     const mQuery =
@@ -65,8 +89,26 @@ export function AuditLog() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filtered.map((e) => {
-                const meta = auditActionMeta[e.action];
+              {loading
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`sk-${i}`}>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="size-9 rounded-full" />
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-3.5 w-28" />
+                            <Skeleton className="h-2.5 w-20" />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                      <td className="px-5 py-3.5"><Skeleton className="h-3 w-32" /></td>
+                      <td className="hidden px-5 py-3.5 lg:table-cell"><Skeleton className="h-3 w-24" /></td>
+                      <td className="hidden px-5 py-3.5 md:table-cell"><Skeleton className="ml-auto h-3 w-20" /></td>
+                    </tr>
+                  ))
+                : filtered.map((e) => {
+                const meta = auditActionMeta[e.action] ?? { label: e.action, badge: "bg-muted text-muted-foreground" };
                 return (
                   <tr key={e.id} className="align-top transition-colors hover:bg-accent/40">
                     <td className="px-5 py-3.5">
@@ -111,7 +153,7 @@ export function AuditLog() {
             </tbody>
           </table>
         </div>
-        {filtered.length === 0 && (
+        {!loading && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <ScrollText className="size-9 text-muted-foreground/40" />
             <p className="mt-3 font-medium">No matching entries</p>

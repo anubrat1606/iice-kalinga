@@ -24,7 +24,9 @@ import {
   notificationEvents,
   type Branch,
 } from "@/data/admin-settings";
+import { fetchSettings, saveGeneralSettings, saveBranches, saveNotifications, type GeneralSettings, type SiteSettings } from "@/lib/api/settings";
 import { siteConfig } from "@/config/site";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/utils";
 
 function SavedHint({ show }: { show: boolean }) {
@@ -58,7 +60,41 @@ function useSaved() {
   return [saved, trigger] as const;
 }
 
+const fallbackSettings: SiteSettings = {
+  general: {
+    name: siteConfig.name,
+    tagline: siteConfig.tagline,
+    email: siteConfig.contact.email,
+    phone: siteConfig.contact.phone,
+    address: siteConfig.contact.address,
+    academicYear: "2025 – 26",
+  },
+  branches: branchesSeed,
+  notifications: defaultNotificationMatrix,
+};
+
 export function SettingsManager() {
+  const [settings, setSettings] = React.useState<SiteSettings | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchSettings()
+      .then((s) => active && setSettings(s))
+      .catch(() => active && setSettings(fallbackSettings));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!settings) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-full max-w-md" />
+        <Skeleton className="h-96 w-full max-w-2xl" />
+      </div>
+    );
+  }
+
   return (
     <Tabs defaultValue="general" className="space-y-6">
       <TabsList className="w-full max-w-md">
@@ -68,35 +104,29 @@ export function SettingsManager() {
       </TabsList>
 
       <TabsContent value="general">
-        <GeneralTab />
+        <GeneralTab initial={settings.general} />
       </TabsContent>
       <TabsContent value="branches">
-        <BranchesTab />
+        <BranchesTab initial={settings.branches} />
       </TabsContent>
       <TabsContent value="notifications">
-        <NotificationsTab />
+        <NotificationsTab initial={settings.notifications} />
       </TabsContent>
     </Tabs>
   );
 }
 
-function GeneralTab() {
-  const [form, setForm] = React.useState({
-    name: siteConfig.name,
-    tagline: siteConfig.tagline,
-    email: siteConfig.contact.email,
-    phone: siteConfig.contact.phone,
-    address: siteConfig.contact.address,
-    academicYear: "2025 – 26",
-  });
+function GeneralTab({ initial }: { initial: GeneralSettings }) {
+  const [form, setForm] = React.useState(initial);
   const [saved, save] = useSaved();
 
   const field = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
+        await saveGeneralSettings(form);
         save();
       }}
       className="card-surface max-w-2xl p-6"
@@ -141,14 +171,24 @@ function GeneralTab() {
   );
 }
 
-function BranchesTab() {
-  const [branches, setBranches] = React.useState<Branch[]>(branchesSeed);
+function BranchesTab({ initial }: { initial: Branch[] }) {
+  const [branches, setBranches] = React.useState<Branch[]>(initial);
   const [addOpen, setAddOpen] = React.useState(false);
 
-  const makePrimary = (id: string) => setBranches((prev) => prev.map((b) => ({ ...b, isPrimary: b.id === id })));
-  const remove = (id: string) => setBranches((prev) => prev.filter((b) => b.id !== id));
+  const makePrimary = (id: string) => {
+    const next = branches.map((b) => ({ ...b, isPrimary: b.id === id }));
+    setBranches(next);
+    void saveBranches(next);
+  };
+  const remove = (id: string) => {
+    const next = branches.filter((b) => b.id !== id);
+    setBranches(next);
+    void saveBranches(next);
+  };
   const add = (b: Branch) => {
-    setBranches((prev) => [...prev, b]);
+    const next = [...branches, b];
+    setBranches(next);
+    void saveBranches(next);
     setAddOpen(false);
   };
 
@@ -271,8 +311,8 @@ function AddBranchDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenC
   );
 }
 
-function NotificationsTab() {
-  const [matrix, setMatrix] = React.useState(defaultNotificationMatrix);
+function NotificationsTab({ initial }: { initial: Record<string, Record<string, boolean>> }) {
+  const [matrix, setMatrix] = React.useState(initial);
   const [saved, save] = useSaved();
 
   const toggle = (event: string, channel: string) =>
@@ -311,7 +351,13 @@ function NotificationsTab() {
       </div>
 
       <div className="mt-6 flex items-center gap-4 border-t border-border pt-5">
-        <Button variant="gradient" onClick={save}>
+        <Button
+          variant="gradient"
+          onClick={async () => {
+            await saveNotifications(matrix);
+            save();
+          }}
+        >
           <Save className="size-4" /> Save preferences
         </Button>
         <SavedHint show={saved} />

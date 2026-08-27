@@ -5,10 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { CourseCard } from "@/components/site/course-card";
 import { Input } from "@/components/ui/input";
-import { courses, courseCategories } from "@/data/courses";
+import { courseCategories, type Course } from "@/data/courses";
 import { cn } from "@/lib/utils";
 
-export function CoursesExplorer() {
+export function CoursesExplorer({ courses }: { courses: Course[] }) {
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<string>("All");
 
@@ -23,7 +23,7 @@ export function CoursesExplorer() {
         c.category.toLowerCase().includes(q);
       return matchesCat && matchesQuery;
     });
-  }, [query, category]);
+  }, [courses, query, category]);
 
   const categories = ["All", ...courseCategories];
 

@@ -51,3 +51,21 @@ async function patch(id: string, body: Record<string, unknown>) {
 export const updateLeadStatus = (id: string, status: LeadStatus) => patch(id, { action: "status", value: status });
 export const assignLead = (id: string, owner: string | null) => patch(id, { action: "assign", value: owner });
 export const addLeadNote = (id: string, text: string) => patch(id, { action: "note", text });
+
+export async function createLead(input: {
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  course: string;
+  source?: string;
+}): Promise<Lead> {
+  const res = await fetch("/api/admin/leads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Failed to create lead.");
+  return normalize(data.lead);
+}

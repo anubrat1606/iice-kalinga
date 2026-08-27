@@ -4,9 +4,10 @@ import { SectionHeading } from "@/components/site/section-heading";
 import { CourseCard } from "@/components/site/course-card";
 import { Button } from "@/components/ui/button";
 import { StaggerGroup, StaggerItem } from "@/components/motion/reveal";
-import { courses } from "@/data/courses";
+import { getPublicCourses } from "@/lib/courses";
 
-export function FeaturedCourses() {
+export async function FeaturedCourses() {
+  const courses = await getPublicCourses();
   const featured = courses.slice(0, 6);
   return (
     <section className="relative py-20 lg:py-28">

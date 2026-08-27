@@ -118,12 +118,14 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   const { Lead } = await import("@/models/Lead");
   const { AuditLog } = await import("@/models/AuditLog");
   const { Payment } = await import("@/models/Payment");
+  const { Course } = await import("@/models/Course");
 
-  const [students, leadDocs, auditDocs, paymentDocs] = await Promise.all([
+  const [students, leadDocs, auditDocs, paymentDocs, courseCount] = await Promise.all([
     Student.find().lean() as Promise<any[]>,
     Lead.find().sort({ createdAt: -1 }).lean() as Promise<any[]>,
     AuditLog.find().sort({ at: -1 }).limit(6).lean() as Promise<any[]>,
     Payment.find({ type: "payment", status: "success" }).lean() as Promise<any[]>,
+    Course.countDocuments({ status: "published" }),
   ]);
 
   // KPIs
@@ -169,7 +171,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     active: activeStudents,
     revenue,
     leads: openLeads,
-    courses: programs.length,
+    courses: courseCount || programs.length,
   };
   const deltaOverride: Record<string, number> = {
     ...(studentsDelta !== undefined ? { students: studentsDelta, active: studentsDelta } : {}),

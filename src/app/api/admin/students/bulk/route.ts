@@ -5,6 +5,10 @@ import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 
 export const runtime = "nodejs";
 
+function generateStudentId(): string {
+  return `STU-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+}
+
 interface ImportRow {
   id?: string;
   name?: string;
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
   const { writeAudit } = await import("@/models/AuditLog");
 
   const docs = valid.map((r) => ({
-    studentId: r.id || `STU-${Math.floor(1000 + Math.random() * 8999)}`,
+    studentId: generateStudentId(),
     name: r.name,
     email: r.email,
     phone: r.phone,

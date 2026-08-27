@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/site/page-header";
 import { CoursesExplorer } from "@/components/site/courses-explorer";
+import { getPublicCourses } from "@/lib/courses";
 
 export const metadata: Metadata = {
   title: "Courses",
@@ -8,7 +9,10 @@ export const metadata: Metadata = {
     "Explore industry-aligned programs at IICE Kalinga — from full-stack development to data science, design, and more.",
 };
 
-export default function CoursesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function CoursesPage() {
+  const courses = await getPublicCourses();
   return (
     <>
       <PageHeader
@@ -22,7 +26,7 @@ export default function CoursesPage() {
         description="Hands-on, mentor-led programs designed with hiring partners — so what you learn is exactly what the industry needs."
       />
       <section className="container pb-24">
-        <CoursesExplorer />
+        <CoursesExplorer courses={courses} />
       </section>
     </>
   );

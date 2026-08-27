@@ -4,6 +4,7 @@ import { ADMIN_ROLES } from "@/lib/auth/rbac";
 import { isDbConfigured, connectDB } from "@/lib/db/mongoose";
 import { validateInquiry } from "@/lib/validation";
 import { leads as seedLeads } from "@/data/leads";
+import { getCourseByTitle } from "@/lib/courses";
 
 export const runtime = "nodejs";
 
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
   const { Lead } = await import("@/models/Lead");
   const { writeAudit } = await import("@/models/AuditLog");
 
+  const matchedCourse = await getCourseByTitle(body.course);
   const lead = await Lead.create({
     leadId: generateLeadId(),
     name: body.name,
@@ -84,7 +86,8 @@ export async function POST(req: Request) {
     city: body.city,
     course: body.course,
     status: "new",
-    source: body.source || "Website",
+    source: body.source || "Manual",
+    value: matchedCourse?.fees ?? 0,
     events: [{ type: "created", text: "Lead created", by: user.name }],
   });
   await writeAudit({ actor: user.name, role: user.role, action: "create", target: `Lead · ${lead.name}` });

@@ -27,11 +27,13 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <AdminPageHeader title="Welcome back, Admin 👋" description="Here's what's happening across IICE Kalinga today.">
-        <Button variant="secondary" size="default" className="h-10 text-muted-foreground">
+        <span className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-muted-foreground">
           <CalendarRange className="size-4" /> Last 12 months
-        </Button>
-        <Button variant="gradient" size="default" className="h-10">
-          <Download className="size-4" /> Export
+        </span>
+        <Button asChild variant="gradient" size="default" className="h-10">
+          <Link href="/admin/reports">
+            <Download className="size-4" /> Export
+          </Link>
         </Button>
       </AdminPageHeader>
 

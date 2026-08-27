@@ -7,6 +7,7 @@ import {
   Ban,
   BookOpen,
   CheckCircle2,
+  FileSpreadsheet,
   Mail,
   MoreHorizontal,
   Phone,
@@ -46,6 +47,7 @@ import {
   type FacultyStatus,
 } from "@/data/admin-faculty";
 import { fetchFaculty, createFaculty, setFacultyStatus, deleteFaculty } from "@/lib/api/faculty";
+import { toCSV, downloadCSV } from "@/lib/export";
 import { initials, cn } from "@/lib/utils";
 
 export function FacultyManager() {
@@ -150,6 +152,32 @@ export function FacultyManager() {
               );
             })}
           </div>
+          <Button
+            variant="outline"
+            className="shrink-0"
+            onClick={() =>
+              downloadCSV(
+                "iice-faculty",
+                toCSV(
+                  filtered.map((f) => ({ ...f, courses: f.courses.join("; ") })),
+                  [
+                    { key: "id", label: "Faculty ID" },
+                    { key: "name", label: "Name" },
+                    { key: "email", label: "Email" },
+                    { key: "phone", label: "Phone" },
+                    { key: "department", label: "Department" },
+                    { key: "designation", label: "Designation" },
+                    { key: "courses", label: "Courses" },
+                    { key: "status", label: "Status" },
+                    { key: "joined", label: "Joined" },
+                    { key: "rating", label: "Rating" },
+                  ],
+                ),
+              )
+            }
+          >
+            <FileSpreadsheet className="size-4" /> Export CSV
+          </Button>
           <Button variant="gradient" className="shrink-0" onClick={() => setAddOpen(true)}>
             <UserPlus className="size-4" /> Add faculty
           </Button>

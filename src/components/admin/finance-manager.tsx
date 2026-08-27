@@ -40,6 +40,7 @@ import { txnStatusMeta, txnTypeMeta, type Transaction, type TxnType } from "@/da
 import { fetchFinance, recordTransaction, editTransaction, deleteTransaction, type FinanceData } from "@/lib/api/finance";
 import { fetchStudents } from "@/lib/api/students";
 import { downloadReceiptPDF } from "@/lib/receipt";
+import { toCSV, downloadCSV } from "@/lib/export";
 import type { StudentRecord } from "@/data/admin-students";
 import { formatINR, initials, cn } from "@/lib/utils";
 
@@ -105,6 +106,25 @@ export function FinanceManager() {
   });
 
   const collectedPct = fin.summary.revenue ? Math.round((fin.summary.collected / fin.summary.revenue) * 100) : 0;
+
+  // Real last-12-months collections trend, derived from successful payment transactions —
+  // the RevenueChart otherwise silently falls back to its static demo series.
+  const revenueSeries = React.useMemo(() => {
+    const now = new Date();
+    const months = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (11 - i), 1);
+      return { key: `${d.getFullYear()}-${d.getMonth()}`, month: d.toLocaleDateString("en-IN", { month: "short" }) };
+    });
+    const totals = new Map(months.map((m) => [m.key, 0]));
+    for (const t of fin.transactions) {
+      if (t.type !== "payment" || t.status !== "success" || !t.date) continue;
+      const d = new Date(t.date);
+      if (Number.isNaN(d.getTime())) continue;
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      if (totals.has(key)) totals.set(key, (totals.get(key) ?? 0) + t.amount);
+    }
+    return months.map((m) => ({ month: m.month, revenue: totals.get(m.key) ?? 0 }));
+  }, [fin.transactions]);
   const summary = [
     { label: "Total billed", value: formatINR(fin.summary.revenue, { compact: true }) },
     { label: "Collected", value: formatINR(fin.summary.collected, { compact: true }), accent: "text-success" },
@@ -156,7 +176,7 @@ export function FinanceManager() {
           className="lg:col-span-2"
           action={<span className="text-sm font-semibold text-success">{collectedPct}% collected</span>}
         >
-          <RevenueChart />
+          <RevenueChart data={revenueSeries} />
         </ChartCard>
 
         <div className="card-surface p-5">
@@ -206,6 +226,27 @@ export function FinanceManager() {
                 );
               })}
             </div>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={() =>
+                downloadCSV(
+                  "iice-finance-report",
+                  toCSV(filtered, [
+                    { key: "id", label: "Transaction ID" },
+                    { key: "student", label: "Student" },
+                    { key: "course", label: "Course" },
+                    { key: "amount", label: "Amount" },
+                    { key: "type", label: "Type" },
+                    { key: "method", label: "Method" },
+                    { key: "status", label: "Status" },
+                    { key: "date", label: "Date" },
+                  ]),
+                )
+              }
+            >
+              <Download className="size-4" /> Export report
+            </Button>
             <Button variant="gradient" className="shrink-0" onClick={() => { setEditing(null); setDialogOpen(true); }}>
               <Plus className="size-4" /> Record payment
             </Button>
